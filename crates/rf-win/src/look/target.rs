@@ -172,7 +172,7 @@ pub fn explorer_place_now(hwnd: isize) -> ExplorerPlace {
         s
     });
     unsafe { CoTaskMemFree(Some(pidl as *const _)) };
-    if let Some(p) = parsing.filter(|p| is_explorer_home(p)) {
+    if parsing.as_deref().is_some_and(is_explorer_home) {
         return ExplorerPlace::Folder(crate::explorer_catch::Caught { folder: PathBuf::from(HOME_SHELL_NAME), selected: None });
     }
     let Ok(name) = name else { return ExplorerPlace::Elsewhere };
