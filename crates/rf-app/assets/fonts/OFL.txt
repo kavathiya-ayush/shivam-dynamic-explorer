@@ -1,4 +1,4 @@
-The fonts in this folder are the brand fonts of rustyfiles (the speed test card, the About page, the
+The fonts in this folder are the brand fonts of dsexplorer (the speed test card, the About page, the
 wordmark). Each is used under the SIL Open Font License, Version 1.1, unchanged except that
 Doto-Black.ttf is the variable Doto font fixed at its Black weight (wght 900, ROND 0).
 

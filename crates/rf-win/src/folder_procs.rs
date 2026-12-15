@@ -67,12 +67,12 @@ mod tests {
 
     #[test]
     fn a_program_lies_in_its_folder_and_not_in_a_folder_of_a_longer_name() {
-        let dir = Path::new(r"C:\Users\me\AppData\Roaming\rustyfiles\addons\hyperdownload");
-        assert!(lies_in(Path::new(r"C:\Users\me\AppData\Roaming\rustyfiles\addons\hyperdownload\hyperdownload.exe"), dir));
-        assert!(lies_in(Path::new(r"c:\users\ME\appdata\roaming\rustyfiles\addons\HyperDownload\bin\x.exe"), dir));
-        assert!(lies_in(Path::new(r"C:\Users\me\AppData\Roaming\rustyfiles\addons\hyperdownload\a.exe"), Path::new(r"C:\Users\me\AppData\Roaming\rustyfiles\addons\hyperdownload\")));
-        assert!(!lies_in(Path::new(r"C:\Users\me\AppData\Roaming\rustyfiles\addons\hyperdownload2\x.exe"), dir));
-        assert!(!lies_in(Path::new(r"C:\Users\me\AppData\Roaming\rustyfiles\addons\hyperdownload"), dir));
+        let dir = Path::new(r"C:\Users\me\AppData\Roaming\dsexplorer\addons\hyperdownload");
+        assert!(lies_in(Path::new(r"C:\Users\me\AppData\Roaming\dsexplorer\addons\hyperdownload\hyperdownload.exe"), dir));
+        assert!(lies_in(Path::new(r"c:\users\ME\appdata\roaming\dsexplorer\addons\HyperDownload\bin\x.exe"), dir));
+        assert!(lies_in(Path::new(r"C:\Users\me\AppData\Roaming\dsexplorer\addons\hyperdownload\a.exe"), Path::new(r"C:\Users\me\AppData\Roaming\dsexplorer\addons\hyperdownload\")));
+        assert!(!lies_in(Path::new(r"C:\Users\me\AppData\Roaming\dsexplorer\addons\hyperdownload2\x.exe"), dir));
+        assert!(!lies_in(Path::new(r"C:\Users\me\AppData\Roaming\dsexplorer\addons\hyperdownload"), dir));
         assert!(!lies_in(Path::new(r"C:\x.exe"), Path::new("")));
     }
 }

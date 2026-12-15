@@ -55,7 +55,7 @@ pub(crate) fn new_op(flags: u32) -> anyhow::Result<IFileOperation> {
 ///
 /// WHY (issue 187: replacing a file in `C:\Program Files (x86)` "nothing happened", the job stayed "processing" in the Status
 /// Center). Such a file is handed to the shell engine, which asks for administrator rights in a window of its own; with no owner
-/// that window opened BEHIND rustyfiles (tried: `#32770` "Destination Folder Access Denied", owner none, not in front), and the job
+/// that window opened BEHIND dsexplorer (tried: `#32770` "Destination Folder Access Denied", owner none, not in front), and the job
 /// waited for an answer nobody could see.
 static DIALOG_OWNER: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
@@ -1001,7 +1001,7 @@ mod tests {
     }
 
     /// Issue 1123: a rename opens no window of the shell's engine. Its progress window ("OperationStatusWindow") came up for every
-    /// rename, owned by our window, and took the foreground: rustyfiles lost the keyboard for a moment, which closed the next item's
+    /// rename, owned by our window, and took the foreground: dsexplorer lost the keyboard for a moment, which closed the next item's
     /// rename box after Tab and dropped the second Enter of "rename, then open".
     #[test]
     #[ignore = "uses the real shell engine"]

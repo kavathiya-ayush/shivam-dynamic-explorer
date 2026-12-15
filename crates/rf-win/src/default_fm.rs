@@ -1,6 +1,6 @@
 //! "Set as default file manager" (Files' Advanced setting), per-user (HKCU only, no admin):
-//! folders and Win+E and the Recycle Bin and This PC open in rustyfiles. Same keys as Files' SetFilesAsDefault.reg. Archives
-//! are offered as an app registration (see `register_app`): the user picks rustyfiles for them
+//! folders and Win+E and the Recycle Bin and This PC open in dsexplorer. Same keys as Files' SetFilesAsDefault.reg. Archives
+//! are offered as an app registration (see `register_app`): the user picks dsexplorer for them
 //! in Windows' Default apps.
 //!
 //! The app must hand non-folder arguments (e.g. `::{CLSID}` shell namespaces like Control Panel)
@@ -13,14 +13,14 @@ const WIN_E_CLSID: &str = r"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
 /// The Recycle Bin and This PC classes. Their desktop icons run the open verb (issue 2577).
 const RECYCLE_BIN_CLSID: &str = r"CLSID\{645FF040-5081-101B-9F08-00AA002F954E}";
 const THIS_PC_CLSID: &str = r"CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
-/// Shell classes whose open verb points at rustyfiles with a fixed shell name. The app maps
+/// Shell classes whose open verb points at dsexplorer with a fixed shell name. The app maps
 /// each name to its own view.
 const SHELL_CLASS_VERBS: [(&str, &str); 2] = [
     (RECYCLE_BIN_CLSID, "shell:RecycleBinFolder"),
     (THIS_PC_CLSID, "shell:MyComputerFolder"),
 ];
 /// zip (CompressedFolder) and 7z, rar, tar, gz… (ArchiveFolder): their `open` verbs. Earlier
-/// versions pointed these at rustyfiles; no more: "Open with" then merged Windows' own handler
+/// versions pointed these at dsexplorer; no more: "Open with" then merged Windows' own handler
 /// ("File Explorer") with ours into one entry with Explorer's name. Ours are removed.
 const ARCHIVE_VERBS: [&str; 2] = [r"CompressedFolder\shell\open", r"ArchiveFolder\shell\open"];
 
@@ -49,20 +49,20 @@ pub fn enable(exe: &str, classes_root: &str) -> anyhow::Result<()> {
     register_app(exe, classes_root)
 }
 
-/// Archive types rustyfiles browses, offered in Windows' Default apps and "Open with". Which
+/// Archive types dsexplorer browses, offered in Windows' Default apps and "Open with". Which
 /// app opens them is the user's choice (Windows keeps it signed; no program may set it).
 /// (Windows types a file by its last extension: a `.tar.gz` is a `.gz` to it.)
 pub const ARCHIVE_EXTS: [&str; 13] = [".zip", ".7z", ".rar", ".tar", ".tgz", ".txz", ".tzst", ".tbz2", ".tbz", ".gz", ".bz2", ".xz", ".zst"];
-const PROGID: &str = "rustyfiles.Archive";
-/// Name under RegisteredApplications (`ms-settings:defaultapps?registeredAppUser=rustyfiles`).
-pub const APP_NAME: &str = "rustyfiles";
+const PROGID: &str = "dsexplorer.Archive";
+/// Name under RegisteredApplications (`ms-settings:defaultapps?registeredAppUser=dsexplorer`).
+pub const APP_NAME: &str = "dsexplorer";
 
 /// `Software` for `Software\Classes` (tests use a scratch root).
 fn software_root(classes_root: &str) -> &str {
     classes_root.strip_suffix(r"\Classes").unwrap_or(classes_root)
 }
 
-/// Registers rustyfiles as an app that opens archives (Default Programs capabilities): it
+/// Registers dsexplorer as an app that opens archives (Default Programs capabilities): it
 /// can then be picked in Settings → Default apps or "Open with → Always". Changes no default.
 pub fn register_app(exe: &str, classes_root: &str) -> anyhow::Result<()> {
     let base = CURRENT_USER.create(classes_root)?;
@@ -77,16 +77,16 @@ pub fn register_app(exe: &str, classes_root: &str) -> anyhow::Result<()> {
     base.create(format!(r"{PROGID}\shell\open\command"))?.set_string("", format!("\"{exe}\" \"%1\""))?;
     // the name and icon "Open with" / Default apps show for this handler
     let app = base.create(format!(r"{PROGID}\Application"))?;
-    app.set_string("ApplicationName", "rustyfiles")?;
+    app.set_string("ApplicationName", "DS Explorer")?;
     app.set_string("ApplicationIcon", format!("\"{exe}\",0"))?;
-    app.set_string("ApplicationCompany", "rustyfiles")?;
+    app.set_string("ApplicationCompany", "dsexplorer")?;
     for e in ARCHIVE_EXTS {
         base.create(format!(r"{e}\OpenWithProgids"))?.set_string(PROGID, "")?;
     }
     let root = software_root(classes_root);
-    let caps_path = format!(r"{root}\rustyfiles\Capabilities");
+    let caps_path = format!(r"{root}\dsexplorer\Capabilities");
     let caps = CURRENT_USER.create(&caps_path)?;
-    caps.set_string("ApplicationName", "rustyfiles")?;
+    caps.set_string("ApplicationName", "DS Explorer")?;
     caps.set_string("ApplicationDescription", crate::tr::tr("Hızlı dosya yöneticisi"))?;
     let fa = caps.create("FileAssociations")?;
     for e in ARCHIVE_EXTS {
@@ -106,7 +106,7 @@ fn unregister_app(classes_root: &str) {
         }
     }
     let root = software_root(classes_root);
-    let _ = CURRENT_USER.remove_tree(format!(r"{root}\rustyfiles"));
+    let _ = CURRENT_USER.remove_tree(format!(r"{root}\dsexplorer"));
     if let Ok(k) = CURRENT_USER.options().read().write().open(format!(r"{root}\RegisteredApplications")) {
         let _ = k.remove_value(APP_NAME);
     }
@@ -128,7 +128,7 @@ fn app_registered(exe: &str, classes_root: &str) -> bool {
         && CURRENT_USER.open(format!(r"{classes_root}\{PROGID}")).and_then(|k| k.get_string("")).is_ok_and(|d| d == type_name())
         // written before a type was added to `ARCHIVE_EXTS`: written again
         && CURRENT_USER
-            .open(format!(r"{}\rustyfiles\Capabilities\FileAssociations", software_root(classes_root)))
+            .open(format!(r"{}\dsexplorer\Capabilities\FileAssociations", software_root(classes_root)))
             .is_ok_and(|k| ARCHIVE_EXTS.iter().all(|e| k.get_string(e).is_ok_and(|p| p == PROGID)))
 }
 
@@ -137,7 +137,7 @@ fn verb_command(classes_root: &str, verb: &str) -> Option<String> {
 }
 
 fn ours(classes_root: &str, verb: &str) -> bool {
-    verb_command(classes_root, verb).is_some_and(|v| v.to_lowercase().contains("rustyfiles"))
+    verb_command(classes_root, verb).is_some_and(|v| v.to_lowercase().contains("dsexplorer"))
 }
 
 /// Our old archive verb overrides go (another app's own ones stay).
@@ -205,7 +205,7 @@ pub fn other_folder_handler(classes_root: &str) -> Option<OtherHandler> {
         .filter(|v| !v.trim().is_empty())
         .unwrap_or_else(|| "open".into());
     let command = verb_command(classes_root, &format!(r"Directory\shell\{verb}"))?;
-    if command.to_lowercase().contains("rustyfiles") {
+    if command.to_lowercase().contains("dsexplorer") {
         return None;
     }
     let program = program_of(&command);
@@ -215,11 +215,11 @@ pub fn other_folder_handler(classes_root: &str) -> Option<OtherHandler> {
 
 /// Where the other handler's values are kept while ours stand in their place (see [`take_over_folders`]).
 fn backup_key(classes_root: &str) -> String {
-    format!(r"{}\rustyfiles\FolderHandlerBackup", software_root(classes_root))
+    format!(r"{}\dsexplorer\FolderHandlerBackup", software_root(classes_root))
 }
 
 /// Puts our command in the place of another program's folder handler (`Directory\shell`), keeping its values to be put back by
-/// [`disable`]. This is what the "use rustyfiles anyway" choice does.
+/// [`disable`]. This is what the "use dsexplorer anyway" choice does.
 pub fn take_over_folders(exe: &str, classes_root: &str) -> anyhow::Result<()> {
     let base = CURRENT_USER.create(classes_root)?;
     let shell = base.create(r"Directory\shell")?;
@@ -280,7 +280,7 @@ pub fn is_enabled(classes_root: &str) -> bool {
     CURRENT_USER
         .open(format!(r"{classes_root}\Folder\shell\open\command"))
         .and_then(|k| k.get_string(""))
-        .map(|v| v.to_lowercase().contains("rustyfiles"))
+        .map(|v| v.to_lowercase().contains("dsexplorer"))
         .unwrap_or(false)
 }
 
@@ -292,7 +292,7 @@ pub fn registered_exe(classes_root: &str) -> Option<std::path::PathBuf> {
         Some(rest) => rest.split('"').next()?,
         None => v.split(' ').next()?,
     };
-    exe.to_lowercase().contains("rustyfiles").then(|| exe.into())
+    exe.to_lowercase().contains("dsexplorer").then(|| exe.into())
 }
 
 /// While we are the default, a registered exe that no longer exists (moved, rebuilt elsewhere,
@@ -309,7 +309,7 @@ pub fn heal(current: &str, classes_root: &str) -> bool {
     match registered_exe(classes_root) {
         Some(old) if !old.exists() => enable(current, classes_root).is_ok(),
         Some(_) => false,
-        None if verb_command(classes_root, r"Folder\shell\explore").is_some_and(|c| c.to_lowercase().contains("rustyfiles")) => {
+        None if verb_command(classes_root, r"Folder\shell\explore").is_some_and(|c| c.to_lowercase().contains("dsexplorer")) => {
             enable(current, classes_root).is_ok()
         }
         None => false,
@@ -325,10 +325,10 @@ pub fn should_forward_to_explorer(arg: &str) -> bool {
 /// Opens a place of the shell (`::{CLSID}`, `shell:...`: Control Panel, Fonts, Credential Manager) in File Explorer through
 /// Explorer's own "open in new window" verb, whose handler is Explorer's and never ours. True when Windows took it.
 ///
-/// WHY (issue 2273: with rustyfiles as the default file manager, Control Panel and its pages opened only every other time). They
+/// WHY (issue 2273: with dsexplorer as the default file manager, Control Panel and its pages opened only every other time). They
 /// were handed back as `explorer.exe ::{CLSID}`; with Explorer as the shell that comes back through `Folder\shell\open`, which
 /// is ours, and the loop guard then dropped it. Measured here: three opens of Control Panel through this verb, three windows, and
-/// rustyfiles never called.
+/// dsexplorer never called.
 pub fn open_place_in_explorer(arg: &str) -> bool {
     use windows::Win32::UI::Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
     use windows::core::{PCWSTR, w};
@@ -356,7 +356,7 @@ pub fn is_shell_place(arg: &str) -> bool {
 /// argument we hand to it can come straight back (a server root like `\\nas`, a folder that
 /// looked like a file). Forwards are remembered for a few seconds to break such a loop.
 fn forward_log() -> std::path::PathBuf {
-    std::env::temp_dir().join("rustyfiles-forward.txt")
+    std::env::temp_dir().join("dsexplorer-forward.txt")
 }
 
 fn now_ms() -> u128 {
@@ -393,16 +393,16 @@ mod tests {
     /// Issue (Discord, 2026-11-29): another file manager's `Directory\shell\open` is seen, taken over with a backup, and given back.
     #[test]
     fn another_programs_folder_handler_is_seen_taken_over_and_given_back() {
-        let root = format!(r"Software\rustyfiles-test-handler-{}\Classes", std::process::id());
+        let root = format!(r"Software\dsexplorer-test-handler-{}\Classes", std::process::id());
         let base = CURRENT_USER.create(&root).unwrap();
         assert_eq!(other_folder_handler(&root), None, "nothing there");
         base.create(r"Directory\shell").unwrap().set_string("", "open").unwrap();
         base.create(r"Directory\shell\open\command").unwrap().set_string("", r#""E:\apps\fpilot\FPilot.exe" "%1""#).unwrap();
         let h = other_folder_handler(&root).unwrap();
         assert_eq!(h.program, Some(std::path::PathBuf::from(r"E:\apps\fpilot\FPilot.exe")));
-        take_over_folders(r"C:\x\rustyfiles.exe", &root).unwrap();
+        take_over_folders(r"C:\x\dsexplorer.exe", &root).unwrap();
         assert_eq!(other_folder_handler(&root), None, "ours now");
-        take_over_folders(r"C:\x\rustyfiles.exe", &root).unwrap();
+        take_over_folders(r"C:\x\dsexplorer.exe", &root).unwrap();
         disable(&root).unwrap();
         assert_eq!(other_folder_handler(&root).map(|h| h.command), Some(r#""E:\apps\fpilot\FPilot.exe" "%1""#.to_string()), "the first program's own command back");
         let _ = CURRENT_USER.remove_tree(root.trim_end_matches(r"\Classes"));
@@ -412,33 +412,33 @@ mod tests {
 
     #[test]
     fn enable_disable_in_scratch_key() {
-        let root = format!(r"Software\rustyfiles-test-{}\Classes", std::process::id());
-        enable(r"C:\x\rustyfiles.exe", &root).unwrap();
+        let root = format!(r"Software\dsexplorer-test-{}\Classes", std::process::id());
+        enable(r"C:\x\dsexplorer.exe", &root).unwrap();
         assert!(is_enabled(&root));
         let k = CURRENT_USER.open(format!(r"{root}\{WIN_E_CLSID}\shell\opennewwindow\command")).unwrap();
-        assert_eq!(k.get_string("").unwrap(), "\"C:\\x\\rustyfiles.exe\"");
+        assert_eq!(k.get_string("").unwrap(), "\"C:\\x\\dsexplorer.exe\"");
         // the desktop Recycle Bin runs this verb (issue 2577)
-        assert_eq!(verb_command(&root, &format!(r"{RECYCLE_BIN_CLSID}\shell\open")).as_deref(), Some(r#""C:\x\rustyfiles.exe" "shell:RecycleBinFolder""#));
+        assert_eq!(verb_command(&root, &format!(r"{RECYCLE_BIN_CLSID}\shell\open")).as_deref(), Some(r#""C:\x\dsexplorer.exe" "shell:RecycleBinFolder""#));
         // the desktop This PC icon runs this verb too (issue 2577)
-        assert_eq!(verb_command(&root, &format!(r"{THIS_PC_CLSID}\shell\open")).as_deref(), Some(r#""C:\x\rustyfiles.exe" "shell:MyComputerFolder""#));
+        assert_eq!(verb_command(&root, &format!(r"{THIS_PC_CLSID}\shell\open")).as_deref(), Some(r#""C:\x\dsexplorer.exe" "shell:MyComputerFolder""#));
         // Windows' own archive handlers stay Explorer's
         assert!(!ARCHIVE_VERBS.iter().any(|v| ours(&root, v)));
-        assert!(app_registered(r"C:\x\rustyfiles.exe", &root));
-        let fa = CURRENT_USER.open(format!(r"Software\rustyfiles-test-{}\rustyfiles\Capabilities\FileAssociations", std::process::id())).unwrap();
+        assert!(app_registered(r"C:\x\dsexplorer.exe", &root));
+        let fa = CURRENT_USER.open(format!(r"Software\dsexplorer-test-{}\dsexplorer\Capabilities\FileAssociations", std::process::id())).unwrap();
         assert_eq!(fa.get_string(".zip").unwrap(), PROGID);
         // an older registration: its archive verb overrides go
         let base = CURRENT_USER.create(&root).unwrap();
-        set_command(&base, &format!(r"{}\command", ARCHIVE_VERBS[1]), r#""C:\x\rustyfiles.exe" "%1""#).unwrap();
-        assert!(add_archives(r"C:\x\rustyfiles.exe", &root));
+        set_command(&base, &format!(r"{}\command", ARCHIVE_VERBS[1]), r#""C:\x\dsexplorer.exe" "%1""#).unwrap();
+        assert!(add_archives(r"C:\x\dsexplorer.exe", &root));
         assert!(!ours(&root, ARCHIVE_VERBS[1]));
-        assert!(!add_archives(r"C:\x\rustyfiles.exe", &root)); // nothing left to do
+        assert!(!add_archives(r"C:\x\dsexplorer.exe", &root)); // nothing left to do
         // an older registration with no shell class verbs gains them (issue 2577)
         let _ = base.remove_tree(format!(r"{RECYCLE_BIN_CLSID}\shell\open"));
         let _ = base.remove_tree(format!(r"{THIS_PC_CLSID}\shell\open"));
-        assert!(add_archives(r"C:\x\rustyfiles.exe", &root));
+        assert!(add_archives(r"C:\x\dsexplorer.exe", &root));
         assert!(ours(&root, &format!(r"{RECYCLE_BIN_CLSID}\shell\open")));
         assert!(ours(&root, &format!(r"{THIS_PC_CLSID}\shell\open")));
-        assert!(!add_archives(r"C:\x\rustyfiles.exe", &root)); // nothing left to do
+        assert!(!add_archives(r"C:\x\dsexplorer.exe", &root)); // nothing left to do
         // the open verb lost while the explore verb is ours: written again whole (issue 97)
         let _ = base.remove_tree(r"Folder\shell\open\command");
         assert!(!is_enabled(&root));
@@ -449,7 +449,7 @@ mod tests {
         assert_eq!(verb_command(&root, &format!(r"{RECYCLE_BIN_CLSID}\shell\open")), None);
         assert_eq!(verb_command(&root, &format!(r"{THIS_PC_CLSID}\shell\open")), None);
         assert!(!ARCHIVE_VERBS.iter().any(|v| ours(&root, v)));
-        assert!(!app_registered(r"C:\x\rustyfiles.exe", &root));
+        assert!(!app_registered(r"C:\x\dsexplorer.exe", &root));
         assert!(CURRENT_USER.open(format!(r"{root}\{PROGID}")).is_err());
         // another app's archive verb survives
         set_command(&base, &format!(r"{}\command", ARCHIVE_VERBS[0]), r"C:\7z\7zFM.exe %1").unwrap();
@@ -460,7 +460,7 @@ mod tests {
         assert!(CURRENT_USER.open(format!(r"{root}\{}\command", ARCHIVE_VERBS[0])).is_ok());
         assert_eq!(verb_command(&root, &format!(r"{RECYCLE_BIN_CLSID}\shell\open")).as_deref(), Some(r"C:\other\other.exe"));
         assert_eq!(verb_command(&root, &format!(r"{THIS_PC_CLSID}\shell\open")).as_deref(), Some(r"C:\other\other.exe"));
-        let _ = CURRENT_USER.remove_tree(format!(r"Software\rustyfiles-test-{}", std::process::id()));
+        let _ = CURRENT_USER.remove_tree(format!(r"Software\dsexplorer-test-{}", std::process::id()));
         assert!(should_forward_to_explorer("::{26EE0668-A00A-44D7-9371-BEB064C98683}"));
         assert!(is_shell_place("::{26EE0668-A00A-44D7-9371-BEB064C98683}"));
         assert!(is_shell_place("\"shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}\""));
@@ -472,37 +472,37 @@ mod tests {
 
     #[test]
     fn a_registration_from_before_an_archive_type_was_added_gains_it() {
-        let root = format!(r"Software\rustyfiles-types-{}\Classes", std::process::id());
-        let fa = format!(r"Software\rustyfiles-types-{}\rustyfiles\Capabilities\FileAssociations", std::process::id());
+        let root = format!(r"Software\dsexplorer-types-{}\Classes", std::process::id());
+        let fa = format!(r"Software\dsexplorer-types-{}\dsexplorer\Capabilities\FileAssociations", std::process::id());
         let progids = format!(r"{root}\.gz\OpenWithProgids");
-        enable(r"C:\x\rustyfiles.exe", &root).unwrap();
+        enable(r"C:\x\dsexplorer.exe", &root).unwrap();
         assert_eq!(CURRENT_USER.open(&fa).unwrap().get_string(".gz").unwrap(), PROGID);
         assert!(CURRENT_USER.open(&progids).unwrap().get_string(PROGID).is_ok());
         // as a version that did not offer itself for .gz left it
         CURRENT_USER.options().read().write().open(&fa).unwrap().remove_value(".gz").unwrap();
         CURRENT_USER.options().read().write().open(&progids).unwrap().remove_value(PROGID).unwrap();
-        assert!(!app_registered(r"C:\x\rustyfiles.exe", &root));
-        assert!(add_archives(r"C:\x\rustyfiles.exe", &root));
+        assert!(!app_registered(r"C:\x\dsexplorer.exe", &root));
+        assert!(add_archives(r"C:\x\dsexplorer.exe", &root));
         assert_eq!(CURRENT_USER.open(&fa).unwrap().get_string(".gz").unwrap(), PROGID);
         assert!(CURRENT_USER.open(&progids).unwrap().get_string(PROGID).is_ok());
-        assert!(!add_archives(r"C:\x\rustyfiles.exe", &root), "nothing left to do");
+        assert!(!add_archives(r"C:\x\dsexplorer.exe", &root), "nothing left to do");
         disable(&root).unwrap();
-        let _ = CURRENT_USER.remove_tree(format!(r"Software\rustyfiles-types-{}", std::process::id()));
+        let _ = CURRENT_USER.remove_tree(format!(r"Software\dsexplorer-types-{}", std::process::id()));
     }
 
     #[test]
     fn heals_a_missing_exe() {
-        let root = format!(r"Software\rustyfiles-heal-{}\Classes", std::process::id());
+        let root = format!(r"Software\dsexplorer-heal-{}\Classes", std::process::id());
         let me = std::env::current_exe().unwrap().display().to_string();
-        enable(r"C:\yok\rustyfiles.exe", &root).unwrap();
-        assert_eq!(registered_exe(&root), Some(std::path::PathBuf::from(r"C:\yok\rustyfiles.exe")));
+        enable(r"C:\yok\dsexplorer.exe", &root).unwrap();
+        assert_eq!(registered_exe(&root), Some(std::path::PathBuf::from(r"C:\yok\dsexplorer.exe")));
         // current_exe is a test binary: name it like the app for the "is it ours" check
-        let fake = std::env::temp_dir().join(format!("rustyfiles-heal-{}.exe", std::process::id()));
+        let fake = std::env::temp_dir().join(format!("dsexplorer-heal-{}.exe", std::process::id()));
         std::fs::copy(&me, &fake).unwrap();
         assert!(heal(&fake.display().to_string(), &root));
         assert_eq!(registered_exe(&root), Some(fake.clone()));
         assert!(!heal(&fake.display().to_string(), &root)); // already fine
-        let _ = CURRENT_USER.remove_tree(format!(r"Software\rustyfiles-heal-{}", std::process::id()));
+        let _ = CURRENT_USER.remove_tree(format!(r"Software\dsexplorer-heal-{}", std::process::id()));
         let _ = std::fs::remove_file(&fake);
     }
 
@@ -527,9 +527,9 @@ mod tests {
     /// entry. (`Key::open` is read-only in windows-registry, so removing through it failed silently.)
     #[test]
     fn disable_removes_the_archive_registration_values() {
-        let root = format!(r"Software\rustyfiles-test-unreg-{}\Classes", std::process::id());
-        let software = format!(r"Software\rustyfiles-test-unreg-{}", std::process::id());
-        enable(r"C:\x\rustyfiles.exe", &root).unwrap();
+        let root = format!(r"Software\dsexplorer-test-unreg-{}\Classes", std::process::id());
+        let software = format!(r"Software\dsexplorer-test-unreg-{}", std::process::id());
+        enable(r"C:\x\dsexplorer.exe", &root).unwrap();
         assert!(CURRENT_USER.open(format!(r"{root}\.zip\OpenWithProgids")).and_then(|k| k.get_string(PROGID)).is_ok());
         assert!(CURRENT_USER.open(format!(r"{software}\RegisteredApplications")).and_then(|k| k.get_string(APP_NAME)).is_ok());
         disable(&root).unwrap();

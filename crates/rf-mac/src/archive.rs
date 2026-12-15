@@ -31,7 +31,7 @@ impl ArchiveError {
     }
 }
 
-/// Whether rustyfiles can open `path` as a folder (by its name).
+/// Whether dsexplorer can open `path` as a folder (by its name).
 #[uniffi::export]
 pub fn is_archive(path: String) -> bool {
     rf_archive::is_supported(Path::new(&path))

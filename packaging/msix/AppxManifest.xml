@@ -22,7 +22,7 @@
   <Identity Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="{{ARCH}}" />
 
   <Properties>
-    <DisplayName>rustyfiles</DisplayName>
+    <DisplayName>DS Explorer</DisplayName>
     <PublisherDisplayName>{{PUBLISHER_DISPLAY}}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
@@ -86,26 +86,26 @@
   </Resources>
 
   <Applications>
-    <Application Id="rustyfiles" Executable="rustyfiles.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="dsexplorer" Executable="dsexplorer.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="rustyfiles"
-        Description="A fast file manager for Windows, written in Rust."
+        DisplayName="DS Explorer"
+        Description="DS Explorer by Shivam Dynamic: a fast file manager for Windows."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
       </uap:VisualElements>
       <Extensions>
-        <!-- "rustyfiles" in Run, a terminal or a shortcut starts the packaged app -->
-        <uap3:Extension Category="windows.appExecutionAlias" Executable="rustyfiles.exe" EntryPoint="Windows.FullTrustApplication">
+        <!-- "dsexplorer" in Run, a terminal or a shortcut starts the packaged app -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="dsexplorer.exe" EntryPoint="Windows.FullTrustApplication">
           <uap3:AppExecutionAlias>
-            <desktop:ExecutionAlias Alias="rustyfiles.exe" />
+            <desktop:ExecutionAlias Alias="dsexplorer.exe" />
           </uap3:AppExecutionAlias>
         </uap3:Extension>
         <!-- "Start with Windows" for the packaged app (the Run key would land in the package's private registry); off until the
              user turns it on -->
-        <uap5:Extension Category="windows.startupTask" Executable="rustyfiles.exe" EntryPoint="Windows.FullTrustApplication">
-          <uap5:StartupTask TaskId="rustyfilesStartup" Enabled="false" DisplayName="rustyfiles" />
+        <uap5:Extension Category="windows.startupTask" Executable="dsexplorer.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:StartupTask TaskId="dsexplorerStartup" Enabled="false" DisplayName="DS Explorer" />
         </uap5:Extension>
       </Extensions>
     </Application>

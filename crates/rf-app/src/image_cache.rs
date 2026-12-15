@@ -274,7 +274,7 @@ impl ImageCache {
         Self::make(false, cx)
     }
 
-    /// The cache of the desktop of rustyfiles as the shell: its workers at normal priority (see `ThumbPool::with_priority`).
+    /// The cache of the desktop of dsexplorer as the shell: its workers at normal priority (see `ThumbPool::with_priority`).
     pub fn new_foreground(cx: &mut Context<Self>) -> Self {
         Self::make(true, cx)
     }
@@ -837,7 +837,7 @@ impl ImageCache {
 
     /// Large thumbnail (falls back to the large icon when the file has no thumbnail).
     /// The shell's picture for a parsing name (an app of "All apps": `shell:AppsFolder\<id>`).
-    /// Asked as a thumbnail: inside rustyfiles the icon of a Store app comes back as the shell's
+    /// Asked as a thumbnail: inside dsexplorer the icon of a Store app comes back as the shell's
     /// blank app placeholder, its thumbnail is the app's own logo.
     pub fn shell_icon(&mut self, parsing: &str, px: u32, cx: &mut Context<Self>) -> Option<Arc<RenderImage>> {
         // (asked again after F5 or an icon change in Properties: in the Explorer look a pinned folder that was given a new icon kept
@@ -1097,7 +1097,7 @@ pub(crate) fn folder_keeps_shell_icon(dir: &Path, e: &Entry) -> bool {
 /// file the user chose (an `.ico`, an `.exe`'s icon) does. Windows' own pictures (`imageres.dll`, `shell32.dll`,
 /// `windows.storage.dll`: the Pictures, Videos, Downloads ... folders' type icons) and OneDrive's stamp do not: they are what
 /// the sidebar's "Windows' icons" switch is for, and with it off Desktop, Downloads and the rest showed Windows 11's coloured
-/// icons instead of rustyfiles' own (2026-12-15). With the switch on the sidebar asks the shell for every row anyway.
+/// icons instead of dsexplorer' own (2026-12-15). With the switch on the sidebar asks the shell for every row anyway.
 fn folder_icon_shows_on_pin(info: &rf_win::folder_custom::FolderIcon, folder: &Path) -> bool {
     let expanded = rf_win::folder_custom::expand_env(info.file.trim());
     let raw = PathBuf::from(&expanded);
@@ -1370,7 +1370,7 @@ mod tests {
         std::fs::write(unmarked.join("desktop.ini"), format!("[.ShellClassInfo]\nIconResource={},0\n", icon.display())).unwrap();
         assert!(!super::folder_has_custom_icon_on_disk(&unmarked));
 
-        // A stock Windows type icon is left to the sidebar's "Windows' icons" switch: with it off the pin keeps rustyfiles' look.
+        // A stock Windows type icon is left to the sidebar's "Windows' icons" switch: with it off the pin keeps dsexplorer' look.
         rf_win::folder_custom::set_folder_icon(&custom, Some((r"C:\Windows\System32\imageres.dll", -112))).unwrap();
         assert!(!super::folder_has_custom_icon_on_disk(&custom));
 

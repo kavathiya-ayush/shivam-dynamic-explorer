@@ -1,5 +1,5 @@
-//! Settings › Advanced › "rustyfiles as the Windows shell" (experimental): the per-user Winlogon `Shell` value, which Windows reads at
-//! sign-in instead of starting Explorer. It names `rustyfiles-shellguard.exe`, the watchdog that starts rustyfiles' shell and gives the
+//! Settings › Advanced › "dsexplorer as the Windows shell" (experimental): the per-user Winlogon `Shell` value, which Windows reads at
+//! sign-in instead of starting Explorer. It names `dsexplorer-shellguard.exe`, the watchdog that starts dsexplorer' shell and gives the
 //! user Explorer back when it cannot (a crash loop, Safe Mode, Shift held at sign-in: see rf-shellguard's `machine`).
 //!
 //! Only `HKCU\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\Shell` is written or deleted: one value of the user's own, no
@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 
 const WINLOGON: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
 
-/// The guard's file name, next to rustyfiles.exe in an installed copy.
-pub const GUARD_FILE: &str = "rustyfiles-shellguard.exe";
+/// The guard's file name, next to dsexplorer.exe in an installed copy.
+pub const GUARD_FILE: &str = "dsexplorer-shellguard.exe";
 
 /// Path to Windows' `ShellAppRuntime.exe` (present on Windows 11 22H2+; absent on Windows 10),
 /// matching `rf-shellguard`'s lookup.
@@ -27,7 +27,7 @@ pub fn has_shell_app_runtime() -> bool {
     shell_app_runtime_path_in(std::env::var_os("SystemRoot").as_deref()).is_file()
 }
 
-/// The guard next to `exe` (rustyfiles.exe), when there is one: a build without it (a development build) cannot offer the switch.
+/// The guard next to `exe` (dsexplorer.exe), when there is one: a build without it (a development build) cannot offer the switch.
 pub fn guard_next_to(exe: &Path) -> Option<PathBuf> {
     Some(exe.parent()?.join(GUARD_FILE)).filter(|g| g.is_file())
 }
@@ -95,9 +95,9 @@ pub fn explorer_is_shell() -> bool {
 }
 
 /// The event a guard watching this session's shell keeps open for its whole life (its escape chord's, see rf-shellguard's `main`).
-pub const GUARD_EVENT: &str = "Local\\rustyfiles-shellguard-escape";
+pub const GUARD_EVENT: &str = "Local\\dsexplorer-shellguard-escape";
 
-/// Whether a guard may be watching this session's shell: its event can be opened, or any `rustyfiles-shellguard.exe` runs in this
+/// Whether a guard may be watching this session's shell: its event can be opened, or any `dsexplorer-shellguard.exe` runs in this
 /// session. The process counts too because a guard Winlogon has just started makes its event only after it has started the app in
 /// the background (the sign-in of 2026-12-11: that app saw no event, started a second guard, the two shell hosts met, and the first
 /// guard fell back to Explorer with the Shell value deleted). After an update none runs at all: Velopack ends them all.
@@ -158,13 +158,13 @@ pub fn start_guard(guard: &Path) -> std::io::Result<()> {
 
 /// At uninstall: Windows gets Explorer back. Returns whether the switch was on.
 ///
-/// WHY (issue 1086: "Uninstall leaves HKCU\...\Winlogon\Shell pointing to deleted rustyfiles-shellguard.exe"). The uninstall took
+/// WHY (issue 1086: "Uninstall leaves HKCU\...\Winlogon\Shell pointing to deleted dsexplorer-shellguard.exe"). The uninstall took
 /// every other change in Windows back but not this one, so the next sign-in tried to start a file that was gone and the user had
 /// no desktop and no taskbar until the value was deleted by hand. The value goes first, which is what the next sign-in reads. And
-/// when rustyfiles is the shell of THIS session, Explorer is started so that the session is not left with no shell either: with
+/// when dsexplorer is the shell of THIS session, Explorer is started so that the session is not left with no shell either: with
 /// the value gone and no shell running, a started explorer.exe becomes the shell. When Explorer is the shell already (the switch
 /// was only set for the next sign-in) nothing is started: a second explorer.exe would just open a folder window.
-/// NOT tried on a session whose shell is rustyfiles (the real shell is never switched on this PC).
+/// NOT tried on a session whose shell is dsexplorer (the real shell is never switched on this PC).
 pub fn undo_for_uninstall() -> bool {
     if !current().is_some_and(|v| is_ours(&v)) {
         return false;
@@ -187,8 +187,8 @@ mod tests {
 
     #[test]
     fn a_shell_value_is_ours_when_it_names_the_guard_wherever_it_was_installed() {
-        assert!(is_ours(r#""C:\Users\Me\AppData\Local\rustyfiles\current\rustyfiles-shellguard.exe""#));
-        assert!(is_ours(r"D:\Apps\RUSTYFILES-SHELLGUARD.EXE"));
+        assert!(is_ours(r#""C:\Users\Me\AppData\Local\dsexplorer\current\dsexplorer-shellguard.exe""#));
+        assert!(is_ours(r"D:\Apps\DSEXPLORER-SHELLGUARD.EXE"));
         assert!(!is_ours("explorer.exe"));
         assert!(!is_ours(r"C:\Program Files\OtherShell\shell.exe"));
     }
@@ -202,10 +202,10 @@ mod tests {
 
     #[test]
     fn the_value_is_the_guard_in_quotes_and_is_recognised_either_way() {
-        let g = Path::new(r"C:\Users\Me\AppData\Local\rustyfiles\current\rustyfiles-shellguard.exe");
-        assert_eq!(value_for(g), r#""C:\Users\Me\AppData\Local\rustyfiles\current\rustyfiles-shellguard.exe""#);
+        let g = Path::new(r"C:\Users\Me\AppData\Local\dsexplorer\current\dsexplorer-shellguard.exe");
+        assert_eq!(value_for(g), r#""C:\Users\Me\AppData\Local\dsexplorer\current\dsexplorer-shellguard.exe""#);
         assert!(names_guard(&value_for(g), g));
-        assert!(names_guard(r"c:\users\me\appdata\local\rustyfiles\current\RUSTYFILES-SHELLGUARD.EXE", g));
+        assert!(names_guard(r"c:\users\me\appdata\local\dsexplorer\current\DSEXPLORER-SHELLGUARD.EXE", g));
         assert!(!names_guard("explorer.exe", g));
     }
 

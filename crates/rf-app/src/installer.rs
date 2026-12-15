@@ -10,31 +10,31 @@ use std::time::Duration;
 use velopack::sources::GithubSource;
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
 
-pub const REPO: &str = "https://github.com/gelenmedya/rustyfiles";
+pub const REPO: &str = "https://github.com/kavathiya-ayush/shivam-dynamic-explorer";
 /// AppUserModelID of the installed app (Velopack names shortcuts "velopack.<pack id>").
-pub const APP_ID: &str = "velopack.rustyfiles";
+pub const APP_ID: &str = "velopack.dsexplorer";
 
 /// The id this copy's windows have on the taskbar: the portable copy's own, so that its windows neither group under the installed
 /// copy's pinned button nor start the installed copy from it (discussion 1208). Notifications keep [`APP_ID`], which is the one
 /// a shortcut is registered for.
 pub fn window_app_id() -> &'static str {
-    if rf_win::portable::data_dir().is_some() { "velopack.rustyfiles.portable" } else { APP_ID }
+    if rf_win::portable::data_dir().is_some() { "velopack.dsexplorer.portable" } else { APP_ID }
 }
 
 /// Whether a process started with this first argument may apply a waiting update as it starts. Velopack does that before any code
-/// of ours runs, and it ends every running rustyfiles process to do it.
+/// of ours runs, and it ends every running dsexplorer process to do it.
 ///
 /// WHY NOT EVERY PROCESS (the updater's log: an update from 0.7.0 to 0.7.2 was applied by a process
 /// started with `--pick`, that is by another program's Open dialog; the dock, the picker, the quick search and the main app in the
-/// background are all started without the user asking for rustyfiles). Only a start the user means as "open rustyfiles" applies it:
+/// background are all started without the user asking for dsexplorer). Only a start the user means as "open dsexplorer" applies it:
 /// no argument, a folder or file to open, or a Settings page. Everything that begins with `--` otherwise is a side process (and
 /// the updater's own hooks, which never apply anything). The update is not lost: the next such start applies it, and so does the
 /// button in Settings and in the status bar.
 ///
 /// WHY NOT A `packaged` ONE (the update of issue 1711): started by a program inside an MSIX package, we can run inside that package too
-/// (an Open/Save dialog there starts us with `--pick`, and with no rustyfiles running yet that process stays as the main app). Windows
+/// (an Open/Save dialog there starts us with `--pick`, and with no dsexplorer running yet that process stays as the main app). Windows
 /// can send what it writes under %LOCALAPPDATA% to the package's private folder while what it deletes there is really deleted: the
-/// update from 1.1.5 to 1.1.6 removed the installed `current` and put the new one where only that package sees it, and rustyfiles was
+/// update from 1.1.5 to 1.1.6 removed the installed `current` and put the new one where only that package sees it, and dsexplorer was
 /// gone after the next restart.
 pub fn applies_update_at_start(first_arg: Option<&str>, packaged: bool, pending: Option<&str>, dismissed: Option<&str>) -> bool {
     if packaged {
@@ -84,14 +84,14 @@ fn after_install_or_update() {
         let _ = rf_win::dialogs::set_start_with_windows_as("DirectLook", &me.with_file_name("directlook.exe"), &["--background"], true);
     }
     let _ = crate::dialog_registration(crate::DialogReg::Follow);
-    // the icon the user chose for rustyfiles' shortcuts (the update wrote them with the default)
+    // the icon the user chose for dsexplorer' shortcuts (the update wrote them with the default)
     if let Some(icon) = crate::settings::Settings::load().app_icon {
         rf_win::shell::ensure_com();
         rf_win::app_icon::apply(Some(&icon));
     }
 }
 
-/// A fresh install turns on rustyfiles' Open/Save dialogs (per user, no admin rights; Settings →
+/// A fresh install turns on dsexplorer' Open/Save dialogs (per user, no admin rights; Settings →
 /// Advanced turns them off). Updates don't, so someone who turned them off keeps them off.
 fn dialogs_on_by_default() {
     if !rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES) {
@@ -99,14 +99,14 @@ fn dialogs_on_by_default() {
     }
 }
 
-/// Everything rustyfiles changed in Windows goes back (settings in %APPDATA% stay).
+/// Everything dsexplorer changed in Windows goes back (settings in %APPDATA% stay).
 fn before_uninstall() {
     let classes = rf_win::default_fm::CLASSES;
     if rf_win::default_fm::is_enabled(classes) {
         let _ = rf_win::default_fm::disable(classes);
     }
     let _ = rf_win::dialog_reg::disable(rf_win::dialog_reg::CLASSES);
-    // "rustyfiles as the Windows shell": the next sign-in starts Explorer again, and so does this session when we were its shell
+    // "dsexplorer as the Windows shell": the next sign-in starts Explorer again, and so does this session when we were its shell
     // (issue 1086: the value stayed and named a file the uninstall had deleted)
     if rf_win::shell_switch::undo_for_uninstall() {
         log::info!("uninstall: the Windows shell was given back to Explorer");
@@ -121,7 +121,7 @@ fn before_uninstall() {
     // DirectLook holds its exe open
     rf_win::single_instance::send_to(&crate::look::ipc::app_name(), &crate::look::ipc::Msg::Quit.encode());
     std::thread::sleep(Duration::from_millis(500));
-    // and so does a running dock (a process of its own that outlives rustyfiles' window)
+    // and so does a running dock (a process of its own that outlives dsexplorer' window)
     crate::dock::control::stop_for_update();
 }
 
@@ -154,7 +154,7 @@ static IMPORTANT: Mutex<Option<String>> = Mutex::new(None);
 /// The mark that makes a release an important one: a line in its release notes on GitHub, an HTML comment, so nobody reading the
 /// notes sees it. WHY (0.8.6 left the dock empty): an update was always
 /// announced the same quiet way, "ready, restart", which a fix for a broken dock should not be.
-pub const IMPORTANT_MARK: &str = "<!-- rustyfiles: important -->";
+pub const IMPORTANT_MARK: &str = "<!-- dsexplorer: important -->";
 
 /// Whether the downloaded `version` brings an important fix.
 pub fn is_important(version: &str) -> bool {
@@ -182,7 +182,7 @@ fn learn_importance(target: &str) {
     let api = REPO.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=15";
     let releases: Vec<(String, String)> = agent
         .get(api)
-        .header("User-Agent", format!("rustyfiles/{}", version()))
+        .header("User-Agent", format!("dsexplorer/{}", version()))
         .header("Accept", "application/vnd.github+json")
         .call()
         .ok()
@@ -228,7 +228,7 @@ pub fn busy() -> bool {
     matches!(state(), State::Checking | State::Downloading(..))
 }
 
-/// `RUSTYFILES_FAKE_UPDATE=1` (test copies): check, download 0→100 % and "ready" without a network,
+/// `DSEXPLORER_FAKE_UPDATE=1` (test copies): check, download 0→100 % and "ready" without a network,
 /// to see the About page's states.
 fn fake_check(download: bool) {
     use std::thread::sleep;
@@ -247,8 +247,8 @@ fn fake_download() {
         set(State::Downloading("9.9.9".into(), pct));
         sleep(Duration::from_millis(120));
     }
-    // (`RUSTYFILES_FAKE_UPDATE=important`: the look of an important one)
-    if std::env::var("RUSTYFILES_FAKE_UPDATE").is_ok_and(|v| v.trim() == "important") {
+    // (`DSEXPLORER_FAKE_UPDATE=important`: the look of an important one)
+    if std::env::var("DSEXPLORER_FAKE_UPDATE").is_ok_and(|v| v.trim() == "important") {
         *IMPORTANT.lock().unwrap_or_else(|p| p.into_inner()) = Some("9.9.9".into());
     }
     set(State::Ready("9.9.9".into()));
@@ -284,9 +284,9 @@ fn manager() -> Option<UpdateManager> {
 /// "0.1.0 · b241ace · 2026.11.08 02:40": the version, the commit and when it was built. The year stands first so the day and the
 /// month cannot be swapped when the stamp is read (issue 1943).
 pub fn version_full() -> String {
-    let built = env!("RUSTYFILES_BUILT").parse::<i64>().ok().and_then(|s| chrono::DateTime::from_timestamp(s, 0));
+    let built = env!("DSEXPLORER_BUILT").parse::<i64>().ok().and_then(|s| chrono::DateTime::from_timestamp(s, 0));
     let when = built.map(|t| build_stamp(&t.with_timezone(&chrono::Local))).unwrap_or_default();
-    format!("{} · {} · {when}", version(), env!("RUSTYFILES_COMMIT"))
+    format!("{} · {} · {when}", version(), env!("DSEXPLORER_COMMIT"))
 }
 
 fn build_stamp<Tz: chrono::TimeZone>(when: &chrono::DateTime<Tz>) -> String
@@ -375,7 +375,7 @@ pub fn newer_than_waiting(target: &str, waiting: &str) -> bool {
 }
 
 fn check_with(download: bool, quiet: bool) {
-    if std::env::var_os("RUSTYFILES_FAKE_UPDATE").is_some() {
+    if std::env::var_os("DSEXPLORER_FAKE_UPDATE").is_some() {
         return fake_check(download);
     }
     // the Store edition is the Store's to update (its policy: no updates of its own): asked whether the Store has one
@@ -459,7 +459,7 @@ fn check_with(download: bool, quiet: bool) {
 /// Downloads the update a check found and left (`State::Available`), or looks again and downloads when there is none kept.
 /// Blocking: call off the UI thread.
 pub fn download_available() {
-    if std::env::var_os("RUSTYFILES_FAKE_UPDATE").is_some() {
+    if std::env::var_os("DSEXPLORER_FAKE_UPDATE").is_some() {
         return fake_download();
     }
     let kept = AVAILABLE.lock().unwrap_or_else(|p| p.into_inner()).take();
@@ -496,15 +496,15 @@ fn fetch(um: &UpdateManager, info: UpdateInfo) {
 /// Starts the background checks: soon after start, then every 2 hours (when auto-download is
 /// on; the Check button works either way). Calls `changed` on the UI thread after each.
 pub fn spawn_checks(cx: &mut gpui_kit::App, changed: impl Fn(&mut gpui_kit::App) + 'static) {
-    // test copies don't look for updates, unless they fake one (RUSTYFILES_FAKE_UPDATE)
-    let fake = std::env::var_os("RUSTYFILES_FAKE_UPDATE").is_some();
+    // test copies don't look for updates, unless they fake one (DSEXPLORER_FAKE_UPDATE)
+    let fake = std::env::var_os("DSEXPLORER_FAKE_UPDATE").is_some();
     // the Store edition: the Store updates it, the checks below ask the Store (asked first, so that a test copy of the package says
     // so too)
     if rf_win::package::is_packaged() && !fake {
         log::info!("store edition: package {}", rf_win::package::full_name().unwrap_or_default());
         set(State::Store);
     }
-    if std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some() && !fake {
+    if std::env::var_os("DSEXPLORER_CONFIG_DIR").is_some() && !fake {
         return;
     }
     cx.spawn(async move |cx| {
@@ -585,8 +585,11 @@ pub fn star_due(s: &crate::settings::Settings) -> bool {
     !s.star_asked && s.first_start_ms > 0 && s.starts >= 30 && now - s.first_start_ms >= 7 * 24 * 3600 * 1000
 }
 
-/// Where a coffee is bought (the README's button).
-pub const DONATE: &str = "https://www.buymeacoffee.com/ozerguzel";
+/// Where support goes: the DS Explorer site (the inherited "buy me a coffee" page belonged to the original author).
+pub const DONATE: &str = "https://shivam-dynamic.vercel.app";
+
+/// The "buy me a coffee" strip and its About row are off in DS Explorer: its messages speak in the original author's name.
+pub const DONATE_ENABLED: bool = false;
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
@@ -609,9 +612,13 @@ pub fn donate_answered(s: &mut crate::settings::Settings, donated: bool) {
 }
 
 /// Counted at each start of the app (not for test copies or a dialog-only start). The very first start of a new install also
-/// makes rustyfiles the file manager (`first_start_defaults`).
+/// asks whether DS Explorer should be the file manager (`first_start_defaults`).
 pub fn count_start(cx: &mut gpui_kit::App) {
-    if std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some() {
+    if std::env::var_os("DSEXPLORER_CONFIG_DIR").is_some() {
+        // a test copy: only the question can be shown, to see it (DSEXPLORER_ASK_DEFAULT=1); its answer changes nothing
+        if std::env::var_os("DSEXPLORER_ASK_DEFAULT").is_some() {
+            std::thread::spawn(|| log::warn!("first start question (test): answered {}", ask_default_fm()));
+        }
         return;
     }
     let now = chrono::Utc::now().timestamp_millis();
@@ -627,39 +634,53 @@ pub fn count_start(cx: &mut gpui_kit::App) {
     }
 }
 
-/// Whether the first start takes over folders: not for a portable copy (it leaves the registry alone) and not when another file
-/// manager already opens folders for this user (taking that over would be a surprise; Quick setup offers it instead).
-fn takes_over_at_first_start(portable: bool, other_handler: bool) -> bool {
-    !portable && !other_handler
+/// Whether the first start asks to take over folders: not for a portable copy (it leaves the registry alone) and not when
+/// DS Explorer already is the file manager (a reinstall keeps what it had).
+fn asks_at_first_start(portable: bool, already_default: bool) -> bool {
+    !portable && !already_default
 }
 
-/// A new install opens folders in rustyfiles from the start (the user, 2026-12-07: "otherwise why would they download it"):
-/// the default file manager (Win+E, folders on the desktop, other programs' "Show in folder") and the catch of the Explorer windows
-/// other programs open, which closes the gap the registration leaves. Existing installs keep what they chose; Quick setup on Home
-/// offers it. Both are undone by their switches in Settings and by uninstalling.
+/// The first start's question. Blocking (a Windows message box): call it off the UI thread.
+fn ask_default_fm() -> bool {
+    rf_win::single_instance::ask_yes_no(
+        "DS Explorer",
+        crate::t!("DS Explorer varsayılan dosya gezgininiz olsun mu?\n\nKlasörler, Win+E, Bu Bilgisayar, Geri Dönüşüm Kutusu ve başka programların ya da Başlat aramasının açtığı Gezgin pencereleri DS Explorer'da açılır.\n\nBunu istediğiniz zaman Ayarlar › Gelişmiş'ten değiştirebilirsiniz."),
+    )
+}
+
+/// A new install asks once, at its first start, whether DS Explorer should open folders: the default file manager (Win+E,
+/// folders on the desktop, This PC, the Recycle Bin, other programs' "Show in folder"), and the catch of the Explorer windows
+/// other programs open, which closes the gap the registration leaves. Yes also takes the place of another file manager that
+/// registered itself for folders (its values are kept and put back when this is turned off). No changes nothing. Both are
+/// undone by their switches in Settings and by uninstalling.
 fn first_start_defaults(cx: &mut gpui_kit::App) {
     let portable = rf_win::portable::data_dir().is_some();
+    let (tx, rx) = futures::channel::oneshot::channel::<bool>();
+    // the question waits for the user: on a thread of its own, not on the UI thread or a worker of the background executor
+    let _ = std::thread::Builder::new().name("ds-first-start".into()).spawn(move || {
+        let classes = rf_win::default_fm::CLASSES;
+        if !asks_at_first_start(portable, rf_win::default_fm::is_enabled(classes)) || !ask_default_fm() {
+            let _ = tx.send(false);
+            return;
+        }
+        let Ok(exe) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e).display().to_string()) else {
+            let _ = tx.send(false);
+            return;
+        };
+        let mut r = rf_win::default_fm::enable(&exe, classes);
+        if r.is_ok() && rf_win::default_fm::other_folder_handler(classes).is_some() {
+            r = rf_win::default_fm::take_over_folders(&exe, classes);
+        }
+        if let Err(e) = r {
+            log::warn!("first start: default file manager: {e:#}");
+        }
+        let on = rf_win::default_fm::is_enabled(classes);
+        crate::DEFAULT_FM.store(on, std::sync::atomic::Ordering::Relaxed);
+        let _ = tx.send(on);
+    });
     cx.spawn(async move |cx| {
-        let taken = cx
-            .background_executor()
-            .spawn(async move {
-                let classes = rf_win::default_fm::CLASSES;
-                let other = rf_win::default_fm::other_folder_handler(classes).is_some_and(|o| o.program_exists);
-                if !takes_over_at_first_start(portable, other) {
-                    return false;
-                }
-                let Ok(exe) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) else { return false };
-                if let Err(e) = rf_win::default_fm::enable(&exe.display().to_string(), classes) {
-                    log::warn!("first start: default file manager: {e:#}");
-                    return false;
-                }
-                let on = rf_win::default_fm::is_enabled(classes);
-                crate::DEFAULT_FM.store(on, std::sync::atomic::Ordering::Relaxed);
-                on
-            })
-            .await;
-        if taken {
-            log::warn!("first start: rustyfiles is the file manager");
+        if rx.await.unwrap_or(false) {
+            log::warn!("first start: DS Explorer is the file manager (the user said yes)");
             let _ = cx.update(|cx| crate::settings::update(cx, |s| s.catch_explorer_windows = true));
         }
     })
@@ -668,7 +689,7 @@ fn first_start_defaults(cx: &mut gpui_kit::App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{DAY_MS, build_stamp, donate_answered, donate_due, is_beta, star_due, takes_betas, takes_over_at_first_start, within};
+    use super::{DAY_MS, asks_at_first_start, build_stamp, donate_answered, donate_due, is_beta, star_due, takes_betas, within};
 
     #[test]
     fn the_build_stamp_reads_year_first() {
@@ -676,12 +697,12 @@ mod tests {
         assert_eq!(build_stamp(&when), "2026.10.26 07:33");
     }
 
-    /// A new install takes over folders, unless it is a portable copy or another file manager opens them already.
+    /// A new install asks whether to take over folders, unless it is a portable copy or DS Explorer opens them already.
     #[test]
-    fn the_first_start_takes_over_folders_only_when_nothing_else_does() {
-        assert!(takes_over_at_first_start(false, false));
-        assert!(!takes_over_at_first_start(true, false), "a portable copy leaves the registry alone");
-        assert!(!takes_over_at_first_start(false, true), "another file manager is kept");
+    fn the_first_start_asks_only_when_it_has_something_to_ask() {
+        assert!(asks_at_first_start(false, false));
+        assert!(!asks_at_first_start(true, false), "a portable copy leaves the registry alone");
+        assert!(!asks_at_first_start(false, true), "already the file manager: nothing to ask");
     }
     use std::time::Duration;
 
@@ -694,7 +715,7 @@ mod tests {
             .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
             .build()
             .into();
-        let body = agent.get("https://api.github.com/repos/gelenmedya/rustyfiles/releases?per_page=1").call().unwrap().body_mut().read_to_string().unwrap();
+        let body = agent.get("https://api.github.com/repos/kavathiya-ayush/shivam-dynamic-explorer/releases?per_page=1").call().unwrap().body_mut().read_to_string().unwrap();
         println!("{} bytes", body.len());
         assert!(body.contains("releases.win.json"));
     }
@@ -812,7 +833,7 @@ mod delta_tests {
 mod start_apply_tests {
     use super::applies_update_at_start;
 
-    /// A waiting update is applied when the user opens rustyfiles, and never by a process started behind the user's back.
+    /// A waiting update is applied when the user opens dsexplorer, and never by a process started behind the user's back.
     #[test]
     fn only_a_start_the_user_means_applies_a_waiting_update() {
         for open in [None, Some(r"C:\Users\x\Documents"), Some("D:\\"), Some("report.pdf"), Some("--settings=dock"), Some("--settings=speed")] {

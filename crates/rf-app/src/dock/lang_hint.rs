@@ -3,7 +3,7 @@
 //! for about a second, then it fades. What is a switch, where the caret is and where the plate goes are `rf_win::dock::lang_hint`
 //! (pure where it can be, and tested); this is the looking and the window.
 //!
-//! WHY THE DOCK SHOWS IT. The dock is the process that runs all the time while the user has it in the taskbar's place (rustyfiles' own
+//! WHY THE DOCK SHOWS IT. The dock is the process that runs all the time while the user has it in the taskbar's place (dsexplorer' own
 //! windows may all be closed), its right island already shows the language of the window in front, and it already owns pop-ups that
 //! are never activated. A sign of its own in the main app would have to be running when the user types elsewhere, which it is not. So
 //! the sign is the dock's: with the dock off there is none (the setting is on the Dock page, inert while the dock is off), as Windows'

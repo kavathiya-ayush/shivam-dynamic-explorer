@@ -7,7 +7,7 @@
 //! window thread waited in `twinapi_appcore!PsmWaitForAppResume` for good, the activation manager's call never returned (see
 //! `activate`), and `IPackageDebugSettings::Resume` on its package made it draw at once.
 //!
-//! WHAT. After rustyfiles opens a packaged app while Explorer is not the shell, the app's package is resumed a few times over the
+//! WHAT. After dsexplorer opens a packaged app while Explorer is not the shell, the app's package is resumed a few times over the
 //! next seconds (a resume of a package that runs does nothing). With Explorer as the shell nothing is done: Explorer does it.
 
 use std::time::Duration;

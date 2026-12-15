@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "rustyfiles-launcher"
+name = "dsexplorer-launcher"
 path = "src/main.rs"
 
 # (build time only: the icon and the version resource)

@@ -1,8 +1,8 @@
-//! rustyfiles is this session's shell, yet no guard runs: the guard is started again.
+//! dsexplorer is this session's shell, yet no guard runs: the guard is started again.
 //!
-//! WHY (the user's PC, 2026-12-11, rustyfiles as the shell): applying an update ends every process that runs from the install
+//! WHY (the user's PC, 2026-12-11, dsexplorer as the shell): applying an update ends every process that runs from the install
 //! folder. That is Velopack's rule, and it ends rf-shellguard too, which is the session's shell. Velopack then starts only
-//! rustyfiles.exe again, with no argument. The session was left with no shell. The main app saw no dock and started its own
+//! dsexplorer.exe again, with no argument. The session was left with no shell. The main app saw no dock and started its own
 //! beside-Explorer dock. A guard started by hand afterwards had its shell host meet that dock, leave to it twice, and fall back to
 //! Explorer with the Shell value deleted. So the process Velopack starts last (this one, the main app) starts the guard again,
 //! before it does anything else, and the dock is left to the guard's host (`dock::control::sync_process`).
@@ -23,7 +23,7 @@ pub fn restart_if_lost() {
         if let Some(dir) = crate::settings::app_dir()
             && rf_win::desktop_colour::give_back(&dir)
         {
-            log::info!("shell: the user's own desktop colour was written back (rustyfiles is not the shell any more)");
+            log::info!("shell: the user's own desktop colour was written back (dsexplorer is not the shell any more)");
         }
         return;
     }
@@ -32,8 +32,8 @@ pub fn restart_if_lost() {
         return;
     }
     match rf_win::shell_switch::start_guard(&guard) {
-        Ok(()) => log::warn!("shell: rustyfiles is this session's shell but no guard ran (an update ends it): the guard was started again"),
-        Err(e) => log::error!("shell: rustyfiles is this session's shell but no guard runs, and it could not be started: {e}"),
+        Ok(()) => log::warn!("shell: dsexplorer is this session's shell but no guard ran (an update ends it): the guard was started again"),
+        Err(e) => log::error!("shell: dsexplorer is this session's shell but no guard runs, and it could not be started: {e}"),
     }
 }
 

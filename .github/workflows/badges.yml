@@ -4,9 +4,8 @@ name: Badges
 # own total (and shields.io's github/downloads badge) also counts each installed copy's update checks (releases.*.json, RELEASES)
 # and update packages, which were 98% of it. The number goes to downloads.json on the `badges` branch (one commit, replaced each
 # time) and the README shows it through shields.io's endpoint badge.
+# DS Explorer: by hand only (a schedule on a private repository uses up the free Actions minutes).
 on:
-  schedule:
-    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 permissions:

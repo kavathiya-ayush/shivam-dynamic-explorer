@@ -213,7 +213,7 @@ impl CompareView {
         cx.notify();
     }
 
-    /// An arrow key. Every arrow is taken: in rustyfiles it would move the list's selection, and
+    /// An arrow key. Every arrow is taken: in dsexplorer it would move the list's selection, and
     /// the window would leave the comparison for that one file.
     fn key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
         if !matches!(key, "up" | "down" | "left" | "right") {

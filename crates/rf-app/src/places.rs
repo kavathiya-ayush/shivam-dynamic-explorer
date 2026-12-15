@@ -135,7 +135,7 @@ pub fn toggle_drive_place(path: PathBuf, cx: &mut gpui_kit::App) {
 /// How many recent items Home lists (14 until 1.0.2; the user: longer).
 const RECENT_SHOWN: usize = 30;
 
-/// The recent list of Home: Windows' own recent items, the files that came into Downloads lately, and what rustyfiles copied onto this
+/// The recent list of Home: Windows' own recent items, the files that came into Downloads lately, and what dsexplorer copied onto this
 /// PC (issue 421: "show also files you've recently downloaded or copied to the PC, like many Android file managers do"), newest first.
 fn load_recent(limit: usize) -> Vec<Recent> {
     let mut all = windows_recent(limit);
@@ -273,7 +273,7 @@ mod arrived_tests {
     }
 }
 
-/// What rustyfiles copied onto this PC lately: the items that landed at the top of a copy's destination (`note_arrivals`), kept in
+/// What dsexplorer copied onto this PC lately: the items that landed at the top of a copy's destination (`note_arrivals`), kept in
 /// `arrivals.json` of the settings folder, at most [`ARRIVALS_KEPT`].
 static ARRIVALS: std::sync::Mutex<Option<Vec<(PathBuf, i64)>>> = std::sync::Mutex::new(None);
 const ARRIVALS_KEPT: usize = 60;
@@ -569,7 +569,7 @@ impl Places {
         })
         .detach();
         // The drives' free space moves without a drive coming or going (an install, a delete, a download), and nothing else reads
-        // it again: the bars kept the numbers of the window's first reading (issue 2331). Read it when a rustyfiles window comes in
+        // it again: the bars kept the numbers of the window's first reading (issue 2331). Read it when a dsexplorer window comes in
         // front (the change was most likely made in another app) and every 10 s while one stays there, off the UI thread. Not on
         // network drives: a share that is gone can hold the call for seconds.
         // The name and the file system are read with the space. Formatting a drive in another program changes both while its
@@ -871,7 +871,7 @@ pub fn pins_follow(cx: &mut App, from: &std::path::Path, to: Option<&std::path::
     }
 }
 
-/// Whether the drives' space is read now: when a rustyfiles window has just come in front, or 10 s after the last reading while
+/// Whether the drives' space is read now: when a dsexplorer window has just come in front, or 10 s after the last reading while
 /// one stays there (`since` is the time since that reading, None before the first). Pure.
 fn space_due(front: bool, was_front: bool, since: Option<std::time::Duration>) -> bool {
     front && (!was_front || since.is_none_or(|d| d >= std::time::Duration::from_secs(10)))
@@ -945,7 +945,7 @@ mod space_tests {
     }
 
     /// Issue 2331: the space is read when a window comes in front (it was most likely changed in another app), then every 10 s;
-    /// never while no rustyfiles window is in front.
+    /// never while no dsexplorer window is in front.
     #[test]
     fn the_space_is_read_on_coming_in_front_and_then_every_ten_seconds() {
         use super::space_due;

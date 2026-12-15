@@ -1,5 +1,5 @@
 //! The events of a published calendar for the clock's panel (`cal_view.rs`): `Settings::dock_calendar_url`, read-only, no sign-in (a
-//! Discord request, 2026-12-05: "Rustyfiles calendar sync with Google calendar"). The text is fetched on a thread of its own at the
+//! Discord request, 2026-12-05: "Dsexplorer calendar sync with Google calendar"). The text is fetched on a thread of its own at the
 //! start and every half hour, read with `rf_core::ical`, and kept in memory; a copy of the last good text stays beside the settings
 //! (`calendar.ics`) so the panel has the events from the start, before the network answers, and without one.
 //!
@@ -106,7 +106,7 @@ fn tag(url: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     url.hash(&mut h);
-    format!("X-RUSTYFILES-FEED:{:016x}", h.finish())
+    format!("X-DSEXPLORER-FEED:{:016x}", h.finish())
 }
 
 fn read_cache(url: &str) -> Vec<Event> {

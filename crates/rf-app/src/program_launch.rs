@@ -30,7 +30,7 @@ pub(crate) fn split_arguments(text: &str) -> anyhow::Result<Vec<OsString>> {
     }
 }
 
-/// One argument for [`launch`]: text the user wrote in the command, or a path rustyfiles put in (a selected file, the folder).
+/// One argument for [`launch`]: text the user wrote in the command, or a path dsexplorer put in (a selected file, the folder).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Arg {
     Text(OsString),

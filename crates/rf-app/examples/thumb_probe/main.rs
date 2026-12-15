@@ -4,14 +4,14 @@
 //! For each file, in this order:
 //! - `cache`: Windows' thumbnail cache only (IThumbnailCache, WTS_INCACHEONLY): a hit or a miss, and its time;
 //! - `forced`: Windows makes it afresh (WTS_FORCEEXTRACTION), as on a first visit with no cache;
-//! - `factory`: what rustyfiles asks today (IShellItemImageFactory), now that the cache holds it;
+//! - `factory`: what dsexplorer asks today (IShellItemImageFactory), now that the cache holds it;
 //! - `embedded`: the smallest JPEG preview kept inside the file that is still big enough (a RAW's previews, a camera JPEG's EXIF
 //!   thumbnail or its MPF preview), reading only the file's head and that preview;
 //! - `wic`: Windows' codec called directly, decoding at a smaller scale (IWICBitmapSourceTransform);
 //! - `full`: the whole picture decoded by the image crate, then shrunk;
 //! - `video`: rustdecoder's first frame on the GPU (open + decode + read back, a new GPU device each time);
 //! - `stream`: a PNG read row by row and shrunk as it is read; `inflate`: only the PNG's inflating (the one-thread floor);
-//! - `psd`: rustyfiles' own Photoshop reader;
+//! - `psd`: dsexplorer' own Photoshop reader;
 //! - `dc-1`, `dc-16`, `dc-skip`: a JPEG from its blocks' averages alone (rf-core's dcjpeg.rs), on 1 or 16 threads, and skipping the
 //!   restart intervals the thumbnail needs no row from.
 //! Env: PROBE_ONLY=jpeg|png|raw|video|psd, PROBE_MIN_MB, PROBE_BATCH=<workers> (a whole folder, Windows against ours),
@@ -30,8 +30,8 @@ fn main() {
     }
     let size: u32 = args[0].parse().expect("size");
     let per: usize = args[1].parse().expect("count");
-    // the video maker starts rustyfiles.exe as its helper: this example is not that exe, so the one beside it is named (or PROBE_HELPER_EXE)
-    if let Some(p) = std::env::var_os("PROBE_HELPER_EXE").map(std::path::PathBuf::from).or_else(|| std::env::current_exe().ok()?.parent()?.parent().map(|d| d.join("rustyfiles.exe"))) {
+    // the video maker starts dsexplorer.exe as its helper: this example is not that exe, so the one beside it is named (or PROBE_HELPER_EXE)
+    if let Some(p) = std::env::var_os("PROBE_HELPER_EXE").map(std::path::PathBuf::from).or_else(|| std::env::current_exe().ok()?.parent()?.parent().map(|d| d.join("dsexplorer.exe"))) {
         rf_app::video_thumb::set_helper_exe(p);
     }
     unsafe {

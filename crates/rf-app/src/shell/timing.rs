@@ -1,7 +1,7 @@
 //! `shell-timing.log` in the app's data folder: when the shell host reached each step of its start, in ms since its process was
 //! created (one line per step, each step once, the file written anew by every host the guard starts as the shell).
 //!
-//! WHY (the user's PC, 2026-12-11, rustyfiles as the shell): at sign-in the screen stayed a solid colour for a while and the desktop's
+//! WHY (the user's PC, 2026-12-11, dsexplorer as the shell): at sign-in the screen stayed a solid colour for a while and the desktop's
 //! shortcut pictures came "very, very late", and nothing said where the time went: the host's start is not traced unless an
 //! environment variable asks for it, which no sign-in sets. A few lines per sign-in cost nothing and answer that the next time.
 //! Only in a host the guard started as the shell (`shellhost::ready::VAR`); everywhere else every call does nothing.

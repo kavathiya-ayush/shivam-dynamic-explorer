@@ -1,4 +1,4 @@
-//! Audio conversion in a helper process of its own: `rustyfiles.exe --audio-helper <file> <format> <kbps> <rate> <channels> <bits> <tags>`
+//! Audio conversion in a helper process of its own: `dsexplorer.exe --audio-helper <file> <format> <kbps> <rate> <channels> <bits> <tags>`
 //! converts ONE file (`rf_win::convert_audio::convert_file`) and tells what it does on stdout, one line at a time:
 //! `DEST <path>` when the new file exists, `P <permille>` as it goes, and at the end `OK <path>` or `ERR <why>`.
 //!
@@ -158,7 +158,7 @@ pub fn convert_one(source: &Path, format: AudioFormat, options: &AudioOptions, c
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    // (a test names the built rustyfiles.exe: its own exe is the test harness)
+    // (a test names the built dsexplorer.exe: its own exe is the test harness)
     let exe = match HELPER_EXE.get() {
         Some(p) => p.clone(),
         None => std::env::current_exe()?,
@@ -288,9 +288,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The built rustyfiles.exe beside the test's own (`cargo test` builds the binary of the package too).
+    /// The built dsexplorer.exe beside the test's own (`cargo test` builds the binary of the package too).
     fn built_exe() -> Option<PathBuf> {
-        let exe = std::env::current_exe().ok()?.parent()?.parent()?.join("rustyfiles.exe");
+        let exe = std::env::current_exe().ok()?.parent()?.parent()?.join("dsexplorer.exe");
         exe.is_file().then_some(exe)
     }
 

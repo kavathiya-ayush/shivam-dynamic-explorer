@@ -1,11 +1,11 @@
-//! A read-only answer to "what is rustyfiles showing?" for the user's own scripts and launchers: a named pipe that answers every
+//! A read-only answer to "what is dsexplorer showing?" for the user's own scripts and launchers: a named pipe that answers every
 //! connection with one text (JSON, made by the app) and closes.
 //!
 //! WHY (issue 690: "automation tools currently cannot observe what it is showing ... A small state API would let it hand off
 //! cleanly"). Opening folders works through the command line already; reading the open folders and the selection back did not.
 //!
 //! SAFETY OF IT. Off unless the user turns it on (the app decides). The pipe's security descriptor lets in only the user who runs
-//! rustyfiles, SYSTEM and administrators: a named pipe's default one gives every account read access, and other users of the same PC
+//! dsexplorer, SYSTEM and administrators: a named pipe's default one gives every account read access, and other users of the same PC
 //! must not read one's open folders. Nothing is ever read FROM the pipe: whatever a client writes is ignored, so it cannot ask for
 //! anything else. Each answer is made afresh for the connection.
 
@@ -28,7 +28,7 @@ use crate::wide::wide;
 /// The pipe's name: per user and session, so two users (or one user's two sessions) never meet.
 pub fn pipe_name() -> String {
     let user = std::env::var("USERNAME").unwrap_or_default().to_lowercase();
-    format!(r"\\.\pipe\rustyfiles-state-{user}-{}", crate::single_instance::session_id())
+    format!(r"\\.\pipe\dsexplorer-state-{user}-{}", crate::single_instance::session_id())
 }
 
 /// The security descriptor: full access for the user (by SID), SYSTEM and administrators; nobody else.
@@ -42,7 +42,7 @@ pub fn serve(answer: impl Fn() -> String + Send + 'static) -> bool {
     serve_at(pipe_name(), answer)
 }
 
-/// [`serve`] under another name (the tests use one of their own: the user's rustyfiles may be serving the real one).
+/// [`serve`] under another name (the tests use one of their own: the user's dsexplorer may be serving the real one).
 fn serve_at(name: String, answer: impl Fn() -> String + Send + 'static) -> bool {
     let Some(sid) = crate::dock::startuser::current_sid() else { return false };
     let mut sd = PSECURITY_DESCRIPTOR::default();
@@ -92,7 +92,7 @@ fn serve_at(name: String, answer: impl Fn() -> String + Send + 'static) -> bool 
 /// interface thread and then says it did not answer), so this is only reached when nobody is there to write.
 const READ_LIMIT: Duration = Duration::from_secs(5);
 
-/// Asks the running rustyfiles for its state (`None`: none answers, or the state API is off).
+/// Asks the running dsexplorer for its state (`None`: none answers, or the state API is off).
 pub fn ask(wait: Duration) -> Option<String> {
     ask_at(&pipe_name(), wait, READ_LIMIT)
 }
@@ -102,7 +102,7 @@ pub fn ask(wait: Duration) -> Option<String> {
 /// WHY it does not simply read until the end: a read of a pipe waits for ever when the other end is connected and never writes nor
 /// closes, which is what a process that is being torn down leaves behind (its serving thread is gone, its pipe is not yet). The
 /// test of this module met exactly that, from a test program that had not finished exiting, and hung; and a process stuck in such a
-/// read cannot finish exiting either, so it left its own pipe in the same state for the next one. `rustyfiles --state` would hang the
+/// read cannot finish exiting either, so it left its own pipe in the same state for the next one. `dsexplorer --state` would hang the
 /// same way. So it only reads what is there, and gives up at the limit.
 fn ask_at(name: &str, wait: Duration, read_limit: Duration) -> Option<String> {
     let w = wide(name);
@@ -150,9 +150,9 @@ mod tests {
         assert_eq!(sddl("S-1-5-21-1-2-3-1001"), "D:P(A;;GA;;;S-1-5-21-1-2-3-1001)(A;;GA;;;SY)(A;;GA;;;BA)");
     }
 
-    /// A pipe of the test's own: under the real name it would meet the user's rustyfiles if that is running with the state API on.
+    /// A pipe of the test's own: under the real name it would meet the user's dsexplorer if that is running with the state API on.
     fn test_pipe(what: &str) -> String {
-        format!(r"\\.\pipe\rustyfiles-state-test-{what}-{}", std::process::id())
+        format!(r"\\.\pipe\dsexplorer-state-test-{what}-{}", std::process::id())
     }
 
     #[test]

@@ -1,16 +1,16 @@
-//! Add-ons: separate programs rustyfiles can install on the user's click and talk to (the first: HyperDownload, the download
-//! manager, `gelenmedya/hyperdownload`). An add-on is never code loaded into rustyfiles: it is a program of its own in its own
+//! Add-ons: separate programs dsexplorer can install on the user's click and talk to (the first: HyperDownload, the download
+//! manager, `gelenmedya/hyperdownload`). An add-on is never code loaded into dsexplorer: it is a program of its own in its own
 //! folder, so its licence and its crashes stay apart.
 //!
-//! WHERE THEY COME FROM. The list is `addons.json` in rustyfiles' own repository: each add-on's version and, for each processor,
+//! WHERE THEY COME FROM. The list is `addons.json` in dsexplorer' own repository: each add-on's version and, for each processor,
 //! the URL of its zip (a GitHub release of the add-on's repository) and that zip's SHA-256. A zip whose SHA-256 is not the listed one
 //! is not installed. Nothing is downloaded until the user clicks Install or Update.
 //!
-//! WHERE THEY GO. `<local data>\addons\<id>\<version>\` (local data: `%LOCALAPPDATA%\rustyfiles`, or the portable copy's own
+//! WHERE THEY GO. `<local data>\addons\<id>\<version>\` (local data: `%LOCALAPPDATA%\dsexplorer`, or the portable copy's own
 //! `data` folder), with `<local data>\addons\<id>\installed.json` naming the version that is in use. An update unpacks the new
 //! version beside the old one and then switches `installed.json`, so a failed update leaves the old one working.
 //!
-//! `RUSTYFILES_ADDONS_MANIFEST` names another list (a URL, or a file path) for testing.
+//! `DSEXPLORER_ADDONS_MANIFEST` names another list (a URL, or a file path) for testing.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/addons.json";
+pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/kavathiya-ayush/shivam-dynamic-explorer/main/addons.json";
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Manifest {
@@ -43,7 +43,7 @@ pub struct AddonInfo {
     /// New and still settling (inalterm): the Add-ons page puts the "Experimental" pill next to its name.
     #[serde(default)]
     pub experimental: bool,
-    /// Who makes it: "rustyfiles" or "community". A list without the field means rustyfiles (the first three add-ons are ours).
+    /// Who makes it: "dsexplorer" or "community". A list without the field means dsexplorer (the first three add-ons are ours).
     #[serde(default)]
     pub by: Option<String>,
     /// The maker's name, shown beside the "Community" badge.
@@ -58,17 +58,17 @@ pub struct AddonInfo {
 /// Who made an add-on or a theme, for the badge on its card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Maker {
-    Rustyfiles,
+    Dsexplorer,
     Community,
 }
 
 impl Maker {
-    /// The list's `by` field. Anything but "community" (a missing field, a word from a later list) is rustyfiles', so that a list
+    /// The list's `by` field. Anything but "community" (a missing field, a word from a later list) is dsexplorer', so that a list
     /// that does not say is never shown as someone else's work.
     pub fn parse(by: Option<&str>) -> Maker {
         match by {
             Some(b) if b.trim().eq_ignore_ascii_case("community") => Maker::Community,
-            _ => Maker::Rustyfiles,
+            _ => Maker::Dsexplorer,
         }
     }
 }
@@ -279,7 +279,7 @@ fn proxy_url(server: &str) -> Option<String> {
 
 /// Reads the list (blocking: call it off the UI thread).
 pub fn fetch_manifest() -> Result<Manifest, String> {
-    let from = std::env::var("RUSTYFILES_ADDONS_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
+    let from = std::env::var("DSEXPLORER_ADDONS_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
     serde_json::from_slice(&read_source(&from)?).map_err(|e| e.to_string())
 }
 
@@ -531,23 +531,23 @@ mod tests {
         assert!(m.addons[1].experimental);
     }
 
-    /// The badge: a list that does not say who made an add-on means rustyfiles; "community" is read in any case; the author is kept.
+    /// The badge: a list that does not say who made an add-on means dsexplorer; "community" is read in any case; the author is kept.
     #[test]
-    fn who_made_an_addon_defaults_to_rustyfiles() {
+    fn who_made_an_addon_defaults_to_dsexplorer() {
         let m: Manifest = serde_json::from_str(
             r#"{"addons":[{"id":"a","name":"A","version":"1.0.0","license":"MIT","source":"s"},
-                          {"id":"b","name":"B","version":"1.0.0","license":"MIT","source":"s","by":"rustyfiles"},
+                          {"id":"b","name":"B","version":"1.0.0","license":"MIT","source":"s","by":"dsexplorer"},
                           {"id":"c","name":"C","version":"1.0.0","license":"MIT","source":"s","by":"Community","author":"chip"},
                           {"id":"d","name":"D","version":"1.0.0","license":"MIT","source":"s","by":"somebody new"}]}"#,
         )
         .unwrap();
         let made: Vec<Maker> = m.addons.iter().map(AddonInfo::maker).collect();
-        assert_eq!(made, [Maker::Rustyfiles, Maker::Rustyfiles, Maker::Community, Maker::Rustyfiles]);
+        assert_eq!(made, [Maker::Dsexplorer, Maker::Dsexplorer, Maker::Community, Maker::Dsexplorer]);
         assert_eq!(m.addons[2].author.as_deref(), Some("chip"));
         assert!(m.addons[0].author.is_none());
         // the real list says so for each of ours
         let real: Manifest = serde_json::from_slice(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../addons.json")).unwrap()).unwrap();
-        assert!(real.addons.iter().all(|a| a.by.as_deref() == Some("rustyfiles")));
+        assert!(real.addons.iter().all(|a| a.by.as_deref() == Some("dsexplorer")));
     }
 
     #[test]
@@ -735,8 +735,8 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("rf-addons-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
-        // SAFETY of the env change: this test is the only one that reads RUSTYFILES_CONFIG_DIR in this module's tests
-        unsafe { std::env::set_var("RUSTYFILES_CONFIG_DIR", tmp.join("cfg")) };
+        // SAFETY of the env change: this test is the only one that reads DSEXPLORER_CONFIG_DIR in this module's tests
+        unsafe { std::env::set_var("DSEXPLORER_CONFIG_DIR", tmp.join("cfg")) };
         // a zip with the program in it
         let src = tmp.join("src");
         std::fs::create_dir_all(&src).unwrap();
@@ -760,7 +760,7 @@ mod tests {
         assert!(!root().unwrap().join("demo").join("0.1.0").exists());
         remove("demo").unwrap();
         assert!(installed("demo").is_none());
-        unsafe { std::env::remove_var("RUSTYFILES_CONFIG_DIR") };
+        unsafe { std::env::remove_var("DSEXPLORER_CONFIG_DIR") };
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

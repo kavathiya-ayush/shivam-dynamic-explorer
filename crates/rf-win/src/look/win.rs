@@ -39,7 +39,7 @@ pub fn work_area_of(hwnd: isize) -> [f32; 4] {
     unsafe { work_of(MonitorFromWindow(h(hwnd), MONITOR_DEFAULTTONEAREST)) }
 }
 
-/// Başka bir sürecin (ör. DirectLook'tan çağrılan rustyfiles) pencereyi öne alabilmesine izin verir;
+/// Başka bir sürecin (ör. DirectLook'tan çağrılan dsexplorer) pencereyi öne alabilmesine izin verir;
 /// yoksa Windows ön plan kilidi yüzünden pencere yalnız görev çubuğunda yanıp söner.
 pub fn allow_any_foreground() {
     use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
@@ -56,7 +56,7 @@ pub fn set_topmost(hwnd: isize, on: bool) {
 
 /// Brings the window to the top of the ordinary (not topmost) windows without activating it: in and straight out of the topmost
 /// band, which Windows allows a process that does not have the foreground (a plain `HWND_TOP` from such a process leaves it where
-/// it was). Issue 1197: a preview opened without focus (the default since 1.0.8) stayed under the rustyfiles window that opened it,
+/// it was). Issue 1197: a preview opened without focus (the default since 1.0.8) stayed under the dsexplorer window that opened it,
 /// and a small one could not be seen at all.
 pub fn raise_without_focus(hwnd: isize) {
     let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;

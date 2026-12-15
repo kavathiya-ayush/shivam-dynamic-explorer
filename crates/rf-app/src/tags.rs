@@ -1,4 +1,4 @@
-//! Tags as a GPUI global, persisted to %APPDATA%\rustyfiles\tags.json.
+//! Tags as a GPUI global, persisted to %APPDATA%\dsexplorer\tags.json.
 
 use std::path::PathBuf;
 
@@ -48,7 +48,7 @@ pub fn forget_deleted(cx: &mut App, paths: Vec<PathBuf>) {
 }
 
 /// Tagged items that are gone from the disk leave the tags, once, a while after the file manager starts, off the interface thread.
-/// Issue 1722: items deleted outside rustyfiles, or before 1.2.0, stayed in the tags and Home kept counting them. Network paths are
+/// Issue 1722: items deleted outside dsexplorer, or before 1.2.0, stayed in the tags and Home kept counting them. Network paths are
 /// not looked at (a share that is away can hold a call for seconds), nor an item whose drive is not there at the moment (a drive that
 /// is only unplugged keeps its tags).
 pub fn prune_gone(cx: &mut App) {

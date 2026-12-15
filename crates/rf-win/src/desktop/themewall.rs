@@ -1,4 +1,4 @@
-//! The wallpaper of a theme chosen while rustyfiles is the Windows shell (issue 905).
+//! The wallpaper of a theme chosen while dsexplorer is the Windows shell (issue 905).
 //!
 //! WHY. Choosing a theme in Settings writes `CurrentTheme` (the `.theme` file's path), then asks the shell's desktop wallpaper
 //! object (`IDesktopWallpaper`) for the picture. Explorer serves that object; with no Explorer it is not registered

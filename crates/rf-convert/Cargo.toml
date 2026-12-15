@@ -1,6 +1,6 @@
 [package]
 name = "rf-convert"
-description = "rustyfiles' converter: which files turn into what, and the writing of the result. Pure Rust, no Windows code."
+description = "dsexplorer' converter: which files turn into what, and the writing of the result. Pure Rust, no Windows code."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

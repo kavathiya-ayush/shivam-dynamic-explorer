@@ -1,4 +1,4 @@
-//! The table converter's side of the app: `rustyfiles.exe --table-helper <file> <format> [--semicolon] [--compact]`, the process
+//! The table converter's side of the app: `dsexplorer.exe --table-helper <file> <format> [--semicolon] [--compact]`, the process
 //! that reads one table file (CSV, XLSX, XLS, ODS, JSON...) and writes the converted one(s) next to it, and the Status Center job's
 //! way of running it (`convert_files`).
 //!

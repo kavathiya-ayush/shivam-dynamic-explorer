@@ -30,7 +30,7 @@ pub mod bench {
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
     pub enum AppKind {
-        Rustyfiles,
+        Dsexplorer,
         Explorer,
         Files,
         FilePilot,
@@ -42,7 +42,7 @@ pub mod bench {
     impl AppKind {
         pub fn name(self) -> &'static str {
             match self {
-                AppKind::Rustyfiles => "rustyfiles",
+                AppKind::Dsexplorer => "dsexplorer",
                 AppKind::Explorer => "Explorer",
                 AppKind::Files => "Files",
                 AppKind::FilePilot => "File Pilot",
@@ -262,7 +262,7 @@ pub mod ctxmenu {
 pub mod default_fm {
     use std::path::PathBuf;
 
-    pub const APP_NAME: &str = "rustyfiles";
+    pub const APP_NAME: &str = "dsexplorer";
     pub const CLASSES: &str = "";
 
     #[derive(Debug, Clone)]
@@ -273,7 +273,7 @@ pub mod default_fm {
     }
 
     // The default file manager on Linux is the program of `inode/directory` in mimeapps.list, set with `xdg-mime` (issue 2).
-    pub const DESKTOP_ID: &str = "com.rustyfiles.linux.desktop";
+    pub const DESKTOP_ID: &str = "com.dsexplorer.linux.desktop";
 
     fn query() -> Option<String> {
         let out = std::process::Command::new("xdg-mime").args(["query", "default", "inode/directory"]).output().ok()?;
@@ -291,7 +291,7 @@ pub mod default_fm {
     /// The desktop entry, written for this user when no package installed one (a build run from its folder).
     pub fn entry_text(exe: &str) -> String {
         format!(
-            "[Desktop Entry]\nType=Application\nName=RustyFiles\nGenericName=File Manager\nExec=\"{exe}\" %U\nIcon=rustyfiles\nTerminal=false\nCategories=System;FileTools;FileManager;Utility;Core;\nMimeType=inode/directory;\nStartupWMClass=com.rustyfiles.linux\n"
+            "[Desktop Entry]\nType=Application\nName=DSExplorer\nGenericName=File Manager\nExec=\"{exe}\" %U\nIcon=dsexplorer\nTerminal=false\nCategories=System;FileTools;FileManager;Utility;Core;\nMimeType=inode/directory;\nStartupWMClass=com.dsexplorer.linux\n"
         )
     }
 
@@ -370,7 +370,7 @@ pub mod desktop_colour {
 
 pub mod dialog_reg {
     pub const CLASSES: &str = "";
-    pub const DLL_NAME: &str = "rustyfiles_dialog.so";
+    pub const DLL_NAME: &str = "dsexplorer_dialog.so";
     pub fn is_enabled(_classes: &str) -> bool { false }
     pub fn any_ours(_classes: &str) -> bool { false }
     pub fn enable(_dll: &str, _classes: &str) -> anyhow::Result<()> { Ok(()) }
@@ -1148,7 +1148,7 @@ pub mod shellhost {
         pub fn detect() -> ShellMode { ShellMode::Explorer }
     }
     pub mod ready {
-        pub const VAR: &str = "RUSTYFILES_SHELL_READY_EVENT";
+        pub const VAR: &str = "DSEXPLORER_SHELL_READY_EVENT";
     }
 }
 
@@ -1287,7 +1287,7 @@ pub mod tray {
     pub fn show(_labels: Labels) {}
     pub fn hide() {}
     pub fn notify(title: &str, body: &str) {
-        let _ = std::process::Command::new("notify-send").args(["--app-name=RustyFiles", title, body]).spawn();
+        let _ = std::process::Command::new("notify-send").args(["--app-name=DSExplorer", title, body]).spawn();
     }
 }
 

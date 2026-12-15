@@ -205,7 +205,7 @@ pub enum EndReason {
 pub struct SessionWatch {
     /// The window that was in front when the overlay appeared.
     foreground: isize,
-    /// True while the tracked foreground window belongs to rustyfiles itself (e.g. a closing panel or menu).
+    /// True while the tracked foreground window belongs to dsexplorer itself (e.g. a closing panel or menu).
     baseline_ours: bool,
     /// The screen's shape then (`rf_win::snip::place::screen_signature`).
     screen: [i32; 5],
@@ -463,7 +463,7 @@ mod tests {
     #[test]
     fn closing_our_panel_or_dragging_does_not_cancel_on_foreground_handoff() {
         let screen = [0, 0, 1920, 1080, 1];
-        // started with one of rustyfiles' own panels in front: the first external window after grace becomes the baseline
+        // started with one of dsexplorer' own panels in front: the first external window after grace becomes the baseline
         let mut w = SessionWatch::new_with_ours(0x10, true, screen);
         assert_eq!(w.check_drag(FOREGROUND_GRACE_MS + 100, 0x20, false, false, screen), None);
         assert_eq!(w.check_drag(FOREGROUND_GRACE_MS + 200, 0x20, false, false, screen), None);

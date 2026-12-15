@@ -104,10 +104,10 @@ impl DesktopView {
             _ => {
                 let Some(path) = self.path_of(id) else { return };
                 if it.is_dir {
-                    // a folder opens in a rustyfiles window
+                    // a folder opens in a dsexplorer window
                     cx.defer(move |cx| super::open::open_location(None, Location::Path(path), cx));
                 } else {
-                    // a shortcut to a folder opens that folder in rustyfiles too, not in Explorer (a user on Discord, 2026-11-20)
+                    // a shortcut to a folder opens that folder in dsexplorer too, not in Explorer (a user on Discord, 2026-11-20)
                     crate::folder_view::open_file_or_link(path, cx, |dir, cx| super::open::open_location(None, Location::Path(dir), cx));
                 }
             }
@@ -161,14 +161,14 @@ impl DesktopView {
         }
     }
 
-    /// The Desktop folder itself in a rustyfiles window ("Open in rustyfiles").
+    /// The Desktop folder itself in a dsexplorer window ("Open in dsexplorer").
     pub(super) fn open_desktop_folder(&mut self, cx: &mut Context<Self>) {
         if let Some(dir) = self.backend.as_ref().and_then(|b| b.target_dir()) {
             cx.defer(move |cx| super::open::open_location(None, Location::Path(dir), cx));
         }
     }
 
-    /// "Open file location" (issue 1940): the folder that holds the one selected item, with the item selected, in a rustyfiles
+    /// "Open file location" (issue 1940): the folder that holds the one selected item, with the item selected, in a dsexplorer
     /// window — a shortcut's target's folder, as Windows' own command opens it. The .lnk is read for its target on the shell thread
     /// (COM), and the window is started from there, so neither the interface thread nor this one waits for a disk.
     pub(super) fn open_file_location(&mut self) {
@@ -181,7 +181,7 @@ impl DesktopView {
                 let _ = tx.send(rf_win::ctxmenu::open_location(&path));
             });
             if let Ok(target) = rx.recv() {
-                crate::dock::actions::run_rustyfiles(crate::dock::actions::show_in_folder_args(&target));
+                crate::dock::actions::run_dsexplorer(crate::dock::actions::show_in_folder_args(&target));
             }
         });
     }
@@ -346,7 +346,7 @@ impl DesktopView {
 
     /// The way without the helper: the user is always asked, whatever "Confirm before deleting" says, and Windows asks for an
     /// administrator next. With Explorer running, Windows' own copy engine moves them to the Recycle Bin (and asks for the rights
-    /// itself); without it (rustyfiles as the shell, where that engine never finishes) an elevated copy of rustyfiles deletes them for
+    /// itself); without it (dsexplorer as the shell, where that engine never finishes) an elevated copy of dsexplorer deletes them for
     /// good (`rf_win::desktop::shared_delete`), and the question says so. The user's own items go the usual way after the same answer.
     fn ask_shared(&mut self, shared: Vec<PathBuf>, own: Vec<PathBuf>, permanent: bool, window: &mut Window, cx: &mut Context<Self>) {
         let to_bin = rf_win::engine_guard::shell_present();

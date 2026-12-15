@@ -1,5 +1,5 @@
 //! The user's language for the texts this crate shows. They are written in Turkish, as the app's are, and go through the
-//! translator the app sets at start (`rustyfiles`: its `i18n::t`, which also knows their English). Without one (tests, the Mac
+//! translator the app sets at start (`dsexplorer`: its `i18n::t`, which also knows their English). Without one (tests, the Mac
 //! app until it sets its own) a text stays as written.
 //!
 //! WHY (issue 1225): the shared crates wrote their messages in Turkish with no way into the app's translations, so an archive

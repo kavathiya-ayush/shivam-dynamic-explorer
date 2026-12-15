@@ -12,9 +12,9 @@
 //! WHAT IT TOUCHES. Only its own windows (`rf_win::desktop::cover`); Explorer's windows are looked at, never changed. Stopping is
 //! therefore closing the windows: [`stop`]. The desktop folders are written by the user's own actions in the view (rename, delete
 //! to the Recycle Bin, paste, new), exactly as the preview's `--writable` mode does, for the user's own Desktop folder (Public and
-//! virtual items keep the view's protections). `RUSTYFILES_DESKTOP_DIR` makes a scratch folder the desktop on every monitor, with a
+//! virtual items keep the view's protections). `DSEXPLORER_DESKTOP_DIR` makes a scratch folder the desktop on every monitor, with a
 //! layout file of its own (see `desktop::source`); a bad value fails closed to the real Desktop READ-ONLY, and so does a test copy
-//! (`RUSTYFILES_CONFIG_DIR` set) that was given no scratch folder or a misspelt variable name ([`real_desktop_guard`]).
+//! (`DSEXPLORER_CONFIG_DIR` set) that was given no scratch folder or a misspelt variable name ([`real_desktop_guard`]).
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -118,13 +118,13 @@ pub fn is_same_display(logical: (f32, f32, f32, f32), m: &MonitorInfo) -> bool {
 }
 
 /// The environment variable that says a test copy really means the user's real Desktop (see [`real_desktop_guard`]).
-pub const ENV_REAL_DESKTOP: &str = "RUSTYFILES_COVER_REAL_DESKTOP";
+pub const ENV_REAL_DESKTOP: &str = "DSEXPLORER_COVER_REAL_DESKTOP";
 
 /// Why the real Desktop must not be writable in this start, or `None` when it may be. Cover mode writes to the user's own Desktop
 /// (rename, delete, paste), which is right for the product and wrong for a test copy that only failed to say which scratch folder
-/// to use. So it fails closed when the environment looks like a test copy that went wrong: `RUSTYFILES_CONFIG_DIR` is set (a test or
-/// portable copy) and no scratch folder was given, or a `RUSTYFILES_DESKTOP...` variable exists that is not the one read (a misspelt
-/// name). `real_ok` (`RUSTYFILES_COVER_REAL_DESKTOP=1`) is the explicit "yes, the real Desktop" for such a copy. `desktop_dir_given`: the
+/// to use. So it fails closed when the environment looks like a test copy that went wrong: `DSEXPLORER_CONFIG_DIR` is set (a test or
+/// portable copy) and no scratch folder was given, or a `DSEXPLORER_DESKTOP...` variable exists that is not the one read (a misspelt
+/// name). `real_ok` (`DSEXPLORER_COVER_REAL_DESKTOP=1`) is the explicit "yes, the real Desktop" for such a copy. `desktop_dir_given`: the
 /// scratch variable has a value; the scratch rules (`source::read_only_for`) decide then.
 pub fn real_desktop_guard(desktop_dir_given: bool, config_dir_set: bool, env_names: &[String], real_ok: bool) -> Option<String> {
     if real_ok || desktop_dir_given {
@@ -133,11 +133,11 @@ pub fn real_desktop_guard(desktop_dir_given: bool, config_dir_set: bool, env_nam
     let own = super::desktop::args::ENV_DIR;
     if let Some(stray) = env_names.iter().find(|n| {
         let up = n.to_ascii_uppercase();
-        up.starts_with("RUSTYFILES_DESKTOP") && up != own
+        up.starts_with("DSEXPLORER_DESKTOP") && up != own
     }) {
         return Some(format!("{stray} is set but the variable that is read is {own}"));
     }
-    config_dir_set.then(|| format!("RUSTYFILES_CONFIG_DIR is set (a test copy) and {own} is not"))
+    config_dir_set.then(|| format!("DSEXPLORER_CONFIG_DIR is set (a test copy) and {own} is not"))
 }
 
 /// The dock's "nothing left to show" rule: every window that is open is a panel's or a cover window. Pure, over any kind of id.
@@ -428,7 +428,7 @@ fn app_watch_wanted(cx: &App) -> bool {
 /// Turns live wallpaper support on by itself, once, when Wallpaper Engine or Lively runs beside the desktop cover.
 ///
 /// WHY (Discord, 2026-12-12: "the Dock shuts Wallpaper Engine down", "Lively is closing because of the dock"; tried here with
-/// Wallpaper Engine and rustyfiles as the shell). With the switch off there is no `Progman` / `WorkerW` for the program to draw in:
+/// Wallpaper Engine and dsexplorer as the shell). With the switch off there is no `Progman` / `WorkerW` for the program to draw in:
 /// Wallpaper Engine went looking for one, sending messages to other programs' windows (NVIDIA's hidden OpenGL windows of Chrome,
 /// Steam and iCUE answered slowly), and hung; turned on, our host was there, it attached at once and drew behind the icons (78 MB,
 /// about 1% of one core). Beside Explorer the switch makes the cover transparent over Explorer's live wallpaper, which it hid
@@ -549,11 +549,11 @@ fn start(cx: &mut App) {
     let generation = GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     let (tx, rx) = futures::channel::mpsc::unbounded::<Event>();
 
-    // the scratch rule: RUSTYFILES_DESKTOP_DIR; the cover desktop is writable (for the user's own Desktop folder, or the scratch one),
+    // the scratch rule: DSEXPLORER_DESKTOP_DIR; the cover desktop is writable (for the user's own Desktop folder, or the scratch one),
     // unless this looks like a test copy that was meant to use a scratch folder and was not given one right
     let env_dir = std::env::var(super::desktop::args::ENV_DIR).ok();
     let names: Vec<String> = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).collect();
-    let config_dir_set = std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty());
+    let config_dir_set = std::env::var_os("DSEXPLORER_CONFIG_DIR").is_some_and(|d| !d.is_empty());
     let real_ok = std::env::var_os(ENV_REAL_DESKTOP).is_some_and(|v| v == "1");
     let guard = real_desktop_guard(env_dir.as_deref().is_some_and(|d| !d.trim().is_empty()), config_dir_set, &names, real_ok);
     if let Some(why) = &guard {
@@ -683,7 +683,7 @@ fn on_event(ev: Event, cx: &mut App) {
             let protected = backend.read_only && !backend.is_scratch();
             let note = layout_note
                 .or(note.map(|_| crate::t!("İstenen klasör kullanılmadı; gerçek masaüstü korumalı gösteriliyor").to_string()))
-                .or(protected.then(|| crate::t!("Gerçek masaüstü korumalı: deneme kopyasına RUSTYFILES_DESKTOP_DIR verilmedi").to_string()));
+                .or(protected.then(|| crate::t!("Gerçek masaüstü korumalı: deneme kopyasına DS Explorer_DESKTOP_DIR verilmedi").to_string()));
             let host = cx.global_mut::<CoverHost>();
             host.shared = Some(Shared { template: backend, store: SharedStore::new(store), peers: Peers::default(), note, names });
             reconcile(cx);
@@ -778,7 +778,7 @@ fn reconcile(cx: &mut App) {
 fn sync_corner_patches(cx: &mut App) {
     let radius = cx.try_global::<Settings>().map_or(0, |s| i32::from(s.desktop_corner_radius));
     // with no Explorer's desktop under the covers the left-out row shows Windows' bare dark grey: the whole row is patched then.
-    // The same when the shell window is not Explorer's: with rustyfiles as the shell, ShellAppRuntime (which rf-shellguard starts for
+    // The same when the shell window is not Explorer's: with dsexplorer as the shell, ShellAppRuntime (which rf-shellguard starts for
     // the Store apps, issue 771) owns a `Progman` that draws no wallpaper, only the solid "Background" colour of Control Panel, and the
     // row was a pink line along every monitor's bottom edge (the user's PC, 2026-12-11: 195 0 82).
     let bare = rf_win::desktop::bare::state_now() == rf_core::desktop::cover::bare::State::Bare
@@ -953,18 +953,18 @@ mod tests {
         // an ordinary start of the product: writable
         assert_eq!(guard(false, false, &names(&["PATH", "USERNAME"]), false), None);
         // the scratch variable has a value: the scratch rules decide
-        assert_eq!(guard(true, true, &names(&["RUSTYFILES_DESKTOP_DIR"]), false), None);
+        assert_eq!(guard(true, true, &names(&["DSEXPLORER_DESKTOP_DIR"]), false), None);
         // a test copy (its own config folder) with no scratch folder: protected
         assert!(guard(false, true, &names(&["PATH"]), false).is_some());
         // a misspelt name, with or without a test config
-        for typo in ["RUSTYFILES_DESKTOPDIR", "rustyfiles_desktop_folder", "RUSTYFILES_DESKTOP_DIRR"] {
+        for typo in ["DSEXPLORER_DESKTOPDIR", "dsexplorer_desktop_folder", "DSEXPLORER_DESKTOP_DIRR"] {
             assert!(guard(false, false, &names(&[typo]), false).is_some(), "{typo}");
         }
         // the right name alone (set but empty, so not "given") is not a typo
-        assert_eq!(guard(false, false, &names(&["RUSTYFILES_DESKTOP_DIR"]), false), None);
+        assert_eq!(guard(false, false, &names(&["DSEXPLORER_DESKTOP_DIR"]), false), None);
         // the explicit yes
-        assert_eq!(guard(false, true, &names(&["RUSTYFILES_DESKTOPDIR"]), true), None);
-        assert!(!super::ENV_REAL_DESKTOP.to_ascii_uppercase().starts_with("RUSTYFILES_DESKTOP"), "the explicit switch is not caught by the typo rule");
+        assert_eq!(guard(false, true, &names(&["DSEXPLORER_DESKTOPDIR"]), true), None);
+        assert!(!super::ENV_REAL_DESKTOP.to_ascii_uppercase().starts_with("DSEXPLORER_DESKTOP"), "the explicit switch is not caught by the typo rule");
     }
 
     #[test]
@@ -1119,7 +1119,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rf-cover-scratch-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let args = |folder: Option<&std::path::Path>| PreviewArgs { folder: folder.map(std::path::Path::to_path_buf), writable: true, monitor: None, ignored: Vec::new() };
-        // RUSTYFILES_DESKTOP_DIR set to a folder: that folder is the desktop (writable, its own layout file)
+        // DSEXPLORER_DESKTOP_DIR set to a folder: that folder is the desktop (writable, its own layout file)
         let a = args(Some(&dir));
         let (mode, _) = resolve_mode(&a, None, None);
         assert_eq!(mode, Mode::Scratch(dir.clone()));

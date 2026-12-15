@@ -1,6 +1,6 @@
 //! The numbers of ISO/IEC 11172-3 that the MP3 encoder writes with: the Layer III Huffman codes (Table B.7) and the synthesis
 //! window (Table B.3; the analysis window of Table C.1 is the same divided by 32). Generated from the tables of the MP3 decoder
-//! rustyfiles already builds (symphonia), so the encoder writes exactly what decoders read. Not to be edited by hand.
+//! dsexplorer already builds (symphonia), so the encoder writes exactly what decoders read. Not to be edited by hand.
 
 /// One Huffman table of pairs: `codes[x * xlen + y]` is written in `lens[x * xlen + y]` bits.
 pub(crate) struct PairTable {

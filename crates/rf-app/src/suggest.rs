@@ -15,7 +15,7 @@ pub enum Tip {
     FileManager,
     /// Folders open here, but the Explorer windows other programs open do not.
     CatchExplorer,
-    /// An archive was browsed here: Windows' default app for archives can be rustyfiles too.
+    /// An archive was browsed here: Windows' default app for archives can be dsexplorer too.
     Archives,
     /// Disk usage walked a hard disk whose file table the administrator switch would have read.
     Admin,
@@ -49,7 +49,7 @@ impl Tip {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Facts {
     pub now_ms: i64,
-    /// rustyfiles is the default file manager.
+    /// dsexplorer is the default file manager.
     pub file_manager: bool,
     /// The administrator switch is on.
     pub admin: bool,
@@ -245,7 +245,7 @@ struct Now {
     admin: bool,
 }
 
-/// What is read from the disk and the registry for Quick setup: whether the dialogs' DLL is beside the program, whether rustyfiles
+/// What is read from the disk and the registry for Quick setup: whether the dialogs' DLL is beside the program, whether dsexplorer
 /// starts with Windows. Read off the interface's thread and kept for a few seconds: Home is drawn often, and each read was a file
 /// look and a registry read on every frame.
 static SLOW: std::sync::Mutex<Option<(std::time::Instant, bool, bool)>> = std::sync::Mutex::new(None);
@@ -287,22 +287,22 @@ impl Item {
         match self {
             Item::FileManager => (
                 L::AppWindow,
-                t!("Klasörler rustyfiles'ta açılsın"),
+                t!("Klasörler DS Explorer'ta açılsın"),
                 t!("Win+E, masaüstündeki klasörler ve diğer programların \"Klasörde göster\" komutu"),
             ),
             Item::CatchExplorer => (
                 L::ExternalLink,
                 t!("Explorer pencerelerini yakala"),
-                t!("Explorer'da açılan bir klasör, onu kim açmış olursa olsun rustyfiles'ta açılır"),
+                t!("Explorer'da açılan bir klasör, onu kim açmış olursa olsun DS Explorer'ta açılır"),
             ),
             Item::Dock => (L::PanelBottom, t!("Dock"), t!("Görev çubuğu yerine Başlat, uygulamalar, tepsi ve saat; tek anahtarla kapanır")),
             Item::Glass => (L::Sparkles, "HyperGlass", t!("Pencerelerin arkası cam gibi buzlu görünür")),
             Item::Archives => (
                 L::FileArchive,
-                t!("Arşivler rustyfiles'ta açılsın"),
-                t!("Zip, 7z, rar çift tıklayınca açılır; Windows'un sayfasında rustyfiles'ı seçin"),
+                t!("Arşivler DS Explorer'ta açılsın"),
+                t!("Zip, 7z, rar çift tıklayınca açılır; Windows'un sayfasında DS Explorer'ı seçin"),
             ),
-            Item::Dialogs => (L::FolderOpen, t!("Aç / Kaydet pencereleri"), t!("Diğer programların dosya açma ve kaydetme pencereleri rustyfiles ile açılır")),
+            Item::Dialogs => (L::FolderOpen, t!("Aç / Kaydet pencereleri"), t!("Diğer programların dosya açma ve kaydetme pencereleri DS Explorer ile açılır")),
             Item::Background => (L::Zap, t!("Arka planda çalış"), t!("Pencere kapanınca da hazır bekler; klasörler birkaç kat hızlı açılır")),
             Item::StartWithWindows => (L::Power, t!("Windows ile başlat"), t!("Oturum açılınca arka planda başlar")),
             Item::Admin => (
@@ -351,7 +351,7 @@ fn in_background(cx: &mut App, job: impl FnOnce() + Send + 'static) {
     .detach();
 }
 
-/// Windows' Default apps page for rustyfiles: only the user can pick the default app for archives there.
+/// Windows' Default apps page for dsexplorer: only the user can pick the default app for archives there.
 fn open_default_apps() {
     let page = format!("ms-settings:defaultapps?registeredAppUser={}", rf_win::default_fm::APP_NAME);
     if let Err(e) = rf_win::shell::open(std::path::Path::new(&page)) {
@@ -418,7 +418,7 @@ pub fn quick_setup_shown(cx: &App) -> bool {
     !cx.global::<Settings>().quick_setup_closed
 }
 
-/// Quick setup, at the top of Home: what makes the most of rustyfiles, each a click away; closed with its ✕.
+/// Quick setup, at the top of Home: what makes the most of dsexplorer, each a click away; closed with its ✕.
 pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
     let s = cx.global::<Settings>();
     let n = now();
@@ -484,7 +484,7 @@ pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
                 ),
         )
         .child(div().text_xs().text_color(p.text_secondary).child(t!(
-            "rustyfiles'tan en iyi şekilde yararlanmak için önerilenler. Hiçbiri siz açmadan açılmaz; hepsi Ayarlar'dan geri alınır."
+            "DS Explorer'tan en iyi şekilde yararlanmak için önerilenler. Hiçbiri siz açmadan açılmaz; hepsi Ayarlar'dan geri alınır."
         )))
         .child(grid)
         .into_any_element()
@@ -493,15 +493,15 @@ pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
 impl Tip {
     fn texts(self) -> (L, &'static str, &'static str) {
         match self {
-            Tip::FileManager => (L::AppWindow, t!("Win+E ve masaüstündeki klasörler hâlâ Explorer'ı açıyor. rustyfiles'ta açılsınlar mı?"), t!("Aç")),
+            Tip::FileManager => (L::AppWindow, t!("Win+E ve masaüstündeki klasörler hâlâ Explorer'ı açıyor. DS Explorer'ta açılsınlar mı?"), t!("Aç")),
             Tip::CatchExplorer => (
                 L::ExternalLink,
-                t!("Bazı programlar Explorer'ı kendileri açıyor. O pencereler de rustyfiles'ta açılsın mı?"),
+                t!("Bazı programlar Explorer'ı kendileri açıyor. O pencereler de DS Explorer'ta açılsın mı?"),
                 t!("Aç"),
             ),
             Tip::Archives => (
                 L::FileArchive,
-                t!("Arşivler çift tıklayınca da rustyfiles'ta açılabilir: Windows'un sayfasında rustyfiles'ı seçin."),
+                t!("Arşivler çift tıklayınca da DS Explorer'ta açılabilir: Windows'un sayfasında DS Explorer'ı seçin."),
                 t!("Seç"),
             ),
             Tip::Admin => (
@@ -509,10 +509,10 @@ impl Tip {
                 t!("Bu sabit diskte Disk kullanımı çok daha hızlı çıkabilir. Yönetici izni gereken özellikleri açarsanız Windows bir kez sorar."),
                 t!("Aç"),
             ),
-            Tip::Dock => (L::PanelBottom, t!("rustyfiles Dock'unu denemek ister misiniz? Görev çubuğunun yerine geçer, tek anahtarla kapanır."), t!("Dene")),
+            Tip::Dock => (L::PanelBottom, t!("DS Explorer Dock'unu denemek ister misiniz? Görev çubuğunun yerine geçer, tek anahtarla kapanır."), t!("Dene")),
             Tip::Background => (
                 L::Zap,
-                t!("Arka planda çalışma kapalı, bu yüzden rustyfiles her pencerede sıfırdan başlıyor. Açarsanız klasörler birkaç kat hızlı açılır."),
+                t!("Arka planda çalışma kapalı, bu yüzden DS Explorer her pencerede sıfırdan başlıyor. Açarsanız klasörler birkaç kat hızlı açılır."),
                 t!("Aç"),
             ),
         }

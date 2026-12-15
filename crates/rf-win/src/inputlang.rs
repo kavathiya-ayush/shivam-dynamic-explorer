@@ -395,7 +395,7 @@ pub fn ime_tools_cached() -> Vec<ImeTool> {
     tools
 }
 
-/// The helper process's argument: `rustyfiles.exe --ime-settings <text service> <language, hex> <profile>`.
+/// The helper process's argument: `dsexplorer.exe --ime-settings <text service> <language, hex> <profile>`.
 pub const SETTINGS_ARG: &str = "--ime-settings";
 
 /// The arguments that open an IME's settings in the helper process ([`settings_helper_main`]).

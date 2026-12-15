@@ -33,7 +33,7 @@ pub enum MenuOutcome {
     Custom(u32),
     /// "Open file location" on a shortcut whose target is a file or folder on disk: the app shows that target in its own window.
     /// The shell's own command was NOT run: it opens File Explorer itself, which the Explorer catch then closes, so File Explorer
-    /// flashed up for a moment before rustyfiles (Discord, 2026-12-07).
+    /// flashed up for a moment before dsexplorer (Discord, 2026-12-07).
     OpenLocation(PathBuf),
 }
 
@@ -382,7 +382,7 @@ impl Drop for Session {
 
 thread_local! {
     /// The live shell menus, newest last (each kept until invoked or released; the oldest goes when there are more than
-    /// `MAX_SESSIONS`). More than one: a menu built ahead of a right click (rustyfiles prepares one while the pointer rests on a file)
+    /// `MAX_SESSIONS`). More than one: a menu built ahead of a right click (dsexplorer prepares one while the pointer rests on a file)
     /// must not be thrown away by the next one built.
     static SESSIONS: std::cell::RefCell<Vec<Session>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -413,7 +413,7 @@ static NEXT_SESSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64
 
 /// The folder a command of `target`'s menu runs in, as Explorer gives it: the items' folder, or the folder itself for its empty area.
 /// Without it a command line that works on the current folder ("Run with PowerShell", a script reading files beside it) ran in
-/// rustyfiles' own working folder (issue 290).
+/// dsexplorer' own working folder (issue 290).
 fn working_dir(target: &ShellTarget) -> Option<PathBuf> {
     match target {
         ShellTarget::Items(items) => items.first().and_then(|p| p.parent()).map(Path::to_path_buf),
@@ -672,7 +672,7 @@ fn build_ex(owner: HWND, target: &ShellTarget, extended: bool, defer: bool) -> a
         // The menu itself is "opened" before it is read, as Windows does for Explorer's (TrackPopupMenu sends WM_INITMENUPOPUP for
         // the top menu too): asked for with CMF_ASYNCVERBSTATE, a command whose state comes later (Notepad++'s "Edit with
         // Notepad++", New+, WPS) is put in greyed out and only takes its real state then. Only the submenus got the message, so on
-        // some PCs those rows stayed grey in rustyfiles while File Explorer's menu had them working (issues 1713, 1793).
+        // some PCs those rows stayed grey in dsexplorer while File Explorer's menu had them working (issues 1713, 1793).
         init_submenu(cm3.as_ref(), cm2.as_ref(), hmenu, 0);
         let mut deferred = Vec::new();
         let mut items = read_menu(&cm, cm3.as_ref(), cm2.as_ref(), hmenu, 0, defer.then_some(&mut deferred));
@@ -1747,7 +1747,7 @@ mod background_cascading_menus {
     fn subcommands_nested_shell_populates_and_invokes() {
         let pid = std::process::id();
         let n = UNIQUE.fetch_add(1, Ordering::Relaxed);
-        let verb = format!("RustyFilesTest837Build{pid}_{n}");
+        let verb = format!("DSExplorerTest837Build{pid}_{n}");
         let label = format!("WinTerminalTest837Build{pid}_{n}");
         let base = format!(r"Software\Classes\Directory\Background\shell\{verb}");
         let _reg = RegTreeGuard(base.clone());
@@ -1835,7 +1835,7 @@ mod background_cascading_menus {
 
         let pid = std::process::id();
         let n = UNIQUE.fetch_add(1, Ordering::Relaxed);
-        let nested_verb = format!("RustyFilesTest837Classic{pid}_{n}");
+        let nested_verb = format!("DSExplorerTest837Classic{pid}_{n}");
         let nested_label = format!("WinTerminalTest837Classic{pid}_{n}");
         let nested_base = format!(r"Software\Classes\Directory\Background\shell\{nested_verb}");
         let _reg_nested = RegTreeGuard(nested_base.clone());
@@ -1847,10 +1847,10 @@ mod background_cascading_menus {
         sk.set_string("MUIVerb", "Classic Child One").unwrap();
         windows_registry::CURRENT_USER.create(&format!(r"{nested_base}\shell\01_one\command")).unwrap().set_string("", "cmd.exe /d /c exit 0").unwrap();
 
-        let ext_verb = format!("RustyFilesTest837Ext{pid}_{n}");
+        let ext_verb = format!("DSExplorerTest837Ext{pid}_{n}");
         let ext_label = format!("WinTerminalTest837Ext{pid}_{n}");
         let ext_base = format!(r"Software\Classes\Directory\Background\shell\{ext_verb}");
-        let ext_target = format!("RustyFilesTest837SubTarget{pid}_{n}");
+        let ext_target = format!("DSExplorerTest837SubTarget{pid}_{n}");
         let ext_target_path = format!(r"Software\Classes\{ext_target}");
         let _reg_ext = RegTreeGuard(ext_base.clone());
         let _reg_target = RegTreeGuard(ext_target_path.clone());

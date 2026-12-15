@@ -7,7 +7,7 @@
 //! counters, so "how big is it now" is two atomic loads per cache: nothing is walked or read from
 //! a disk, and nothing waits.
 //!
-//! THE DISK PART: finished thumbnails are also kept in files of rustyfiles' own under its data
+//! THE DISK PART: finished thumbnails are also kept in files of dsexplorer' own under its data
 //! folder (`rf_win::thumb_disk`, written and read by the thumbnail workers, never on the interface
 //! thread), so that a folder opened again, or after a restart, reads its pictures instead of making
 //! them. This module only shows it: the switch, its limit, its size as the last background look found
@@ -153,7 +153,7 @@ pub fn cards(p: &Palette, s: &Settings, cx: &App) -> Vec<AnyElement> {
             p,
             L::HardDrive,
             t!("Küçük resimleri diske de kaydet"),
-            Some(t!("Hazırlanan küçük resimler rustyfiles'ın kendi klasörüne de yazılır; bir klasör ikinci kez açılınca ya da program yeniden başlayınca diskten okunur. Dosya değişince yeniden hazırlanır. Yalnızca hız farkı yaratır.")),
+            Some(t!("Hazırlanan küçük resimler DS Explorer'ın kendi klasörüne de yazılır; bir klasör ikinci kez açılınca ya da program yeniden başlayınca diskten okunur. Dosya değişince yeniden hazırlanır. Yalnızca hız farkı yaratır.")),
             switch("thumb-disk", p, disk_on, move |_, cx| {
                 crate::settings::update(cx, |s| s.thumb_disk_cache = !disk_on);
             }),

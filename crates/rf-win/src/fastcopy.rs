@@ -1375,6 +1375,10 @@ pub fn threads_for_kind(kind: crate::drives::DiskKind, cores: usize) -> usize {
 /// than Explorer). So does a USB disk that does not say what it is (most likely a spinning one in an enclosure), and a USB stick:
 /// two files at once interleave their writes on the one stick (issue 2265). Network shares, whose disks we can't ask about, take two.
 fn threads_for(sources: &[PathBuf], dest: &Path) -> usize {
+    // for measuring other counts (copy_bench) without a rebuild: DSEXPLORER_COPY_THREADS=<1..64>
+    if let Some(n) = std::env::var("DSEXPLORER_COPY_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| (1..=64).contains(n)) {
+        return n;
+    }
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
     let paths = sources.iter().map(PathBuf::as_path).chain(std::iter::once(dest));
     // the fewest any side allows; once per drive or share (5,000 files selected in one folder asked the same disk 5,000 times,

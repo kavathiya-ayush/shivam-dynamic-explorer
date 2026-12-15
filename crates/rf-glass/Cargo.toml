@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "HyperGlass: a window background that bends and frosts the live screen behind the window (rustyfiles, and its add-ons through rf-win's re-export or a git dependency)"
+description = "HyperGlass: a window background that bends and frosts the live screen behind the window (dsexplorer, and its add-ons through rf-win's re-export or a git dependency)"
 
 [dependencies]
 log.workspace = true

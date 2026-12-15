@@ -109,7 +109,7 @@ pub trait HideWorld {
     fn dock_give_back_edge(&mut self);
     fn load_state(&mut self) -> ShellStateFile;
     fn save_state(&mut self, f: &ShellStateFile) -> Result<(), String>;
-    /// Is `rustyfiles-shellguard.exe` where it is expected?
+    /// Is `dsexplorer-shellguard.exe` where it is expected?
     fn guard_exists(&mut self) -> bool;
     /// Starts the guard for this host (creates the events, passes the host's process id). Does not wait.
     fn start_guard(&mut self) -> Result<(), String>;
@@ -543,7 +543,7 @@ impl Controller {
             // Looked for again only after a backoff: the file is not going to appear by itself.
             self.note_guard_failure(now);
             self.guard_fault = Some(Refusal::GuardMissing);
-            w.warn("taskbar: rustyfiles-shellguard.exe was not found; the taskbar stays");
+            w.warn("taskbar: dsexplorer-shellguard.exe was not found; the taskbar stays");
             return Err(Refusal::GuardMissing);
         }
         if let Err(e) = w.start_guard() {

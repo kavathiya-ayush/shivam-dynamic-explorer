@@ -28,7 +28,7 @@ pub(crate) fn describe(e: &rarchive::Error) -> String {
     match e {
         E::Io(x) => crate::tr::tr("Arşiv dosyası okunamadı: {error}").replace("{error}", &x.to_string()),
         E::NotArchive => crate::tr::tr("Bu dosya bir arşiv değil ya da başı bozuk.").into(),
-        E::OldFormat => crate::tr::tr("Bu, RAR 1.3/1.4 biçiminde çok eski bir arşiv (1990'lar); rustyfiles bu biçimi açmıyor. WinRAR ya da 7-Zip açabilir.").into(),
+        E::OldFormat => crate::tr::tr("Bu, RAR 1.3/1.4 biçiminde çok eski bir arşiv (1990'lar); DS Explorer bu biçimi açmıyor. WinRAR ya da 7-Zip açabilir.").into(),
         E::Unsupported(what) => unsupported(what),
         E::Corrupt(what) => crate::tr::tr("Arşiv bozuk ya da yarım inmiş; yeniden indirmeyi deneyin. (Ayrıntı: {what})").replace("{what}", what),
         E::BadChecksum(name) => crate::tr::tr("\"{name}\" bozuk çıktı (sağlama tutmuyor). Arşiv hasarlı olabilir; yeniden indirmeyi deneyin.").replace("{name}", name),
@@ -40,7 +40,7 @@ pub(crate) fn describe(e: &rarchive::Error) -> String {
 fn unsupported(what: &str) -> String {
     let feature = match what {
         "old RAR encryption" => {
-            return crate::tr::tr("Bu arşiv RAR 1.5/2.0'ın eski şifrelemesini kullanıyor; rustyfiles bunu açmıyor. WinRAR ya da 7-Zip açabilir.").into();
+            return crate::tr::tr("Bu arşiv RAR 1.5/2.0'ın eski şifrelemesini kullanıyor; DS Explorer bunu açmıyor. WinRAR ya da 7-Zip açabilir.").into();
         }
         "missing volume" => {
             return crate::tr::tr("Çok parçalı arşivin bir parçası eksik. Bütün parçaları (.part1.rar, .part2.rar… ya da .rar, .r00, .r01…) aynı klasöre koyup tekrar deneyin.").into();

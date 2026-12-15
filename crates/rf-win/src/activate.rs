@@ -191,7 +191,7 @@ mod tests {
     /// by design (that rule has its own test above).
     #[test]
     fn an_id_that_is_no_app_comes_back_as_an_error() {
-        let r = run_contexts(|ctx| try_once(ctx, "rustyfiles.test.NoSuchPackage_0000000000000!App", ""));
+        let r = run_contexts(|ctx| try_once(ctx, "dsexplorer.test.NoSuchPackage_0000000000000!App", ""));
         let e = r.expect_err("nothing is installed under this id");
         assert!(e.starts_with("activation:"), "{e}");
     }

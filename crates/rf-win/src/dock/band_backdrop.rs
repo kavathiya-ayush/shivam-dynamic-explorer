@@ -46,8 +46,8 @@ use super::layout::{DockEdge, Rect};
 
 const MA_NOACTIVATE: isize = 3;
 
-const CLASS_LAYERED: PCWSTR = w!("rustyfiles.DockBackdropLayered");
-const CLASS_GLASS: PCWSTR = w!("rustyfiles.DockBackdropGlass");
+const CLASS_LAYERED: PCWSTR = w!("dsexplorer.DockBackdropLayered");
+const CLASS_GLASS: PCWSTR = w!("dsexplorer.DockBackdropGlass");
 
 /// Visual style of the backdrop behind the Dock when a window is maximised.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,7 +93,7 @@ pub struct Spec {
     pub rim_edges: [f32; 4],
     /// Overall opacity `0.0..=1.0` (shader opacity for GPU glass backdrops, hardware layered alpha for [`Style::Solid`] and fallback).
     pub alpha: f32,
-    /// Optional RustyFiles theme RGB `(fill_rgb, border_rgb)` for [`Style::Solid`] (None: default system dark/light gradient).
+    /// Optional DSExplorer theme RGB `(fill_rgb, border_rgb)` for [`Style::Solid`] (None: default system dark/light gradient).
     pub solid_theme: Option<(u32, u32)>,
     /// Lowest Dock island HWND on this monitor, so the backdrop sits strictly behind all islands while remaining above maximised windows.
     pub behind_hwnd: isize,
@@ -458,7 +458,7 @@ fn lerp_u8(a: u8, b: u8, num: usize, den: usize) -> u8 {
 }
 
 /// Pure pixel renderer for [`Style::Solid`] (painted once at full opacity; borderless seamless gradient from the inner edge out,
-/// or RustyFiles theme fill with a 1 px hairline inner border when `solid_theme` is `Some((fill_rgb, border_rgb))`).
+/// or DSExplorer theme fill with a 1 px hairline inner border when `solid_theme` is `Some((fill_rgb, border_rgb))`).
 pub fn render_solid_pixels(width: usize, height: usize, edge: DockEdge, dark: bool) -> Vec<u32> {
     render_solid_pixels_themed(width, height, edge, dark, None)
 }

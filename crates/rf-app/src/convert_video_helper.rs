@@ -1,4 +1,4 @@
-//! The helper process of the video conversions: `rustyfiles.exe --convert-video-helper <source> <new file> <target> <short side>
+//! The helper process of the video conversions: `dsexplorer.exe --convert-video-helper <source> <new file> <target> <short side>
 //! <quality> <fps> <gif side> <at ms>` (the file manager's side and the protocol are in `convert_video`; the work is
 //! `rf_win::convert_video`).
 //!

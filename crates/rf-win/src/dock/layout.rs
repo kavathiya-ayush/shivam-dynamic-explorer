@@ -118,7 +118,7 @@ pub const MIDDLE_RESERVE: f32 = 40.0;
 /// least gap and the middle island's whole reserve, so the glass widens on that side as much as on the other.
 pub const LEFT_CENTRE_SPACE: f32 = MIN_GAP + MIDDLE_RESERVE;
 
-/// Whether the dock draws its soft shadow (`RUSTYFILES_DOCK_SHADOW=1`; off otherwise). WHY AN EXPERIMENT AND NOT A SETTING: the
+/// Whether the dock draws its soft shadow (`DSEXPLORER_DOCK_SHADOW=1`; off otherwise). WHY AN EXPERIMENT AND NOT A SETTING: the
 /// islands' windows have a window region so that the pointer passes through what is not the island's, and Windows' documentation
 /// says the region is where the system permits drawing; the shadow lies outside the region by design (a shadow that took clicks
 /// would be a dead band over the taskbar and over the windows above the dock). So the shadow is expected to be clipped away, and this
@@ -126,7 +126,7 @@ pub const LEFT_CENTRE_SPACE: f32 = MIN_GAP + MIDDLE_RESERVE;
 pub fn shadow_on() -> bool {
     use std::sync::OnceLock;
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("RUSTYFILES_DOCK_SHADOW").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("DSEXPLORER_DOCK_SHADOW").is_ok_and(|v| v == "1"))
 }
 
 /// Logical px to device px.

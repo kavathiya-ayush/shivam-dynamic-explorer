@@ -1,4 +1,4 @@
-//! rustyfiles ↔ DirectLook iletileri (tek örnek borusu üzerinden, satır başına bir ileti).
+//! dsexplorer ↔ DirectLook iletileri (tek örnek borusu üzerinden, satır başına bir ileti).
 
 use std::path::PathBuf;
 
@@ -7,15 +7,15 @@ use super::ShowOpts;
 /// DirectLook'un tek örnek adı (boru ve kilit).
 pub const APP: &str = "directlook";
 
-/// The single-instance name. `RUSTYFILES_LOOK_INSTANCE=<x>` gives a test copy its own
+/// The single-instance name. `DSEXPLORER_LOOK_INSTANCE=<x>` gives a test copy its own
 /// ("directlook-<x>"), so it never talks to the user's running DirectLook.
 pub fn app_name() -> String {
-    match std::env::var("RUSTYFILES_LOOK_INSTANCE") {
+    match std::env::var("DSEXPLORER_LOOK_INSTANCE") {
         Ok(x) if !x.is_empty() => format!("{APP}-{x}"),
         _ => APP.to_string(),
     }
 }
-/// `--parent <pid>`: the rustyfiles process that started DirectLook.
+/// `--parent <pid>`: the dsexplorer process that started DirectLook.
 pub const PARENT_ARG: &str = "--parent";
 const PREFIX: &str = "\u{1}dl:";
 const TO_APP_PREFIX: &str = "\u{1}directlook:";
@@ -27,7 +27,7 @@ const PAIR: char = '\u{1F}';
 pub enum Msg {
     /// Göster (komut satırı `--look`).
     Show(PathBuf, ShowOpts),
-    /// Açıksa kapat, değilse göster (rustyfiles'ta Boşluk).
+    /// Açıksa kapat, değilse göster (dsexplorer'ta Boşluk).
     Toggle(PathBuf),
     /// Seçim değişti: açıksa bu dosyaya geç, değilse bir şey yapma.
     Follow(PathBuf),
@@ -39,9 +39,9 @@ pub enum Msg {
     Quit,
     /// Yalnız çalışsın (arka planda başlatma).
     Wake,
-    /// The icon in the notification area is to be looked at again (rustyfiles' own came or went; see `app::sync_tray`).
+    /// The icon in the notification area is to be looked at again (dsexplorer' own came or went; see `app::sync_tray`).
     TrayAgain,
-    /// The rustyfiles that started DirectLook has ended (see `app::watch_parent`).
+    /// The dsexplorer that started DirectLook has ended (see `app::watch_parent`).
     ParentGone,
 }
 
@@ -98,10 +98,10 @@ impl Msg {
     }
 }
 
-/// DirectLook'tan rustyfiles'a giden ileti.
+/// DirectLook'tan dsexplorer'a giden ileti.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToApp {
-    /// Önizleme penceresi kapandı (rustyfiles "açık" bilgisini bırakır).
+    /// Önizleme penceresi kapandı (dsexplorer "açık" bilgisini bırakır).
     LookClosed,
     /// Ayarlar → DirectLook sayfasını aç.
     OpenSettings,
@@ -198,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn messages_to_rustyfiles() {
+    fn messages_to_dsexplorer() {
         for m in [ToApp::LookClosed, ToApp::OpenSettings, ToApp::Step(true), ToApp::Step(false)] {
             assert_eq!(ToApp::decode(&m.encode()), Some(m));
         }

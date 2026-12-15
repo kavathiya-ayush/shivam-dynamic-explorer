@@ -1,4 +1,4 @@
-//! Ferry, sending files to rustyfiles on other devices nearby, for the Swift app: rf-nearby's
+//! Ferry, sending files to dsexplorer on other devices nearby, for the Swift app: rf-nearby's
 //! API as UniFFI types. Nothing is decided here; the crate does the work, this only carries
 //! its calls and its events across the FFI.
 

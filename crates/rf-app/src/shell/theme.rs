@@ -1,4 +1,4 @@
-//! A theme chosen while rustyfiles is the Windows shell gets its wallpaper (issue 905). Windows' theme engine writes `CurrentTheme`
+//! A theme chosen while dsexplorer is the Windows shell gets its wallpaper (issue 905). Windows' theme engine writes `CurrentTheme`
 //! and then asks Explorer for the picture; with no Explorer the picture never changed. Here `CurrentTheme` is watched (one registry
 //! notification, no polling) and the theme's wallpaper is put on the desktop with `rf_win::desktop::themewall`.
 //!

@@ -1,8 +1,8 @@
-//! The colour Windows paints a bare desktop with (Control Panel › Colors › `Background`), matched to the wallpaper while rustyfiles
+//! The colour Windows paints a bare desktop with (Control Panel › Colors › `Background`), matched to the wallpaper while dsexplorer
 //! is the shell.
 //!
-//! WHY (the user's PC, 2026-12-11, rustyfiles as the shell): at sign-in the screen flashed in the solid "Background" colour (pink,
-//! 195 0 82, there) before rustyfiles' desktop came up. Under Explorer that colour is never seen: the wallpaper covers it at once.
+//! WHY (the user's PC, 2026-12-11, dsexplorer as the shell): at sign-in the screen flashed in the solid "Background" colour (pink,
+//! 195 0 82, there) before dsexplorer' desktop came up. Under Explorer that colour is never seen: the wallpaper covers it at once.
 //! The guard sets the session's colour first thing (`SetSysColors`, for the session only), but the moment between the welcome
 //! screen and the guard is painted from the registry value. Black is no answer either: not every wallpaper is dark. So the shell
 //! keeps the wallpaper's average colour in a file next to its settings, the guard paints the session with it, and the registry value

@@ -1,4 +1,4 @@
-//! rustyfiles' own thumbnail files on disk, under the app's data folder (`thumbcache`).
+//! dsexplorer' own thumbnail files on disk, under the app's data folder (`thumbcache`).
 //!
 //! WHY: the picture cache in the app (`image_cache`) lives in memory only, so every start, and every folder that has been scrolled
 //! out of that cache, made each thumbnail again: the shell's decode of a whole photo, a video frame, a document page. A file of

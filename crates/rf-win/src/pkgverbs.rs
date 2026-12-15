@@ -1,6 +1,6 @@
 //! The commands packaged apps add to Windows 11's new right-click menu (`IExplorerCommand`): "Open in Terminal", "Edit in Notepad",
 //! "Edit with Notepad++", NanaZip, PowerToys, VS Code, WhatsApp's "Send with", ... Explorer shows them; the classic menu that
-//! rustyfiles reads (`ctxmenu`) never had them.
+//! dsexplorer reads (`ctxmenu`) never had them.
 //!
 //! WHY (issue 107: "Edit with Notepad++ ... is one of the commands that newer apps add only to Windows 11's new right-click menu";
 //! PR 123 added one such app by hand). An app declares them in its package manifest, `AppxManifest.xml`:
@@ -533,7 +533,7 @@ pub fn invoke(id: usize) -> anyhow::Result<()> {
     let cmd = cmd.ok_or_else(|| anyhow::anyhow!("the menu's commands are gone"))?;
     let array = item_array(&items)?;
     // The program the command starts may come to the front. WHY (issue 1104: "Edit in Notepad" from the menu opened Notepad
-    // behind rustyfiles every time, while "Open" and "Open with" brought it to the front). ShellExecute, which those two go
+    // behind dsexplorer every time, while "Open" and "Open with" brought it to the front). ShellExecute, which those two go
     // through, hands our right to the foreground to what it starts; a packaged command is activated by Windows' broker
     // instead, which gets no such right, so the window it opened stayed behind ours.
     // SAFETY: a plain call; it only widens who may take the foreground until the next input.
@@ -576,14 +576,14 @@ mod tests {
 
     #[test]
     fn classes_on_the_blocked_list_are_read_from_the_registry() {
-        let path = format!(r"Software\rustyfiles-test\blocked-{}", std::process::id());
+        let path = format!(r"Software\dsexplorer-test\blocked-{}", std::process::id());
         let key = windows_registry::CURRENT_USER.create(&path).unwrap();
         key.set_string("{9F156763-7844-4DC4-B2B1-901F640F5155}", "Open in Terminal").unwrap();
         key.set_string("junk", "").unwrap();
         let got = blocked_in(&[windows_registry::CURRENT_USER], &path);
-        let _ = windows_registry::CURRENT_USER.remove_tree(r"Software\rustyfiles-test");
+        let _ = windows_registry::CURRENT_USER.remove_tree(r"Software\dsexplorer-test");
         assert_eq!(got, [GUID::try_from("9f156763-7844-4dc4-b2b1-901f640f5155").unwrap()]);
-        assert!(blocked_in(&[windows_registry::CURRENT_USER], r"Software\rustyfiles-test\none").is_empty());
+        assert!(blocked_in(&[windows_registry::CURRENT_USER], r"Software\dsexplorer-test\none").is_empty());
     }
 
     #[test]

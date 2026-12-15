@@ -1,6 +1,6 @@
-//! rustyfiles' side of HyperDownload, the download manager add-on (`addons.rs` installs it; its own repository is
-//! `gelenmedya/hyperdownload`). The add-on is a program of its own: rustyfiles starts it when a download is asked for (`serve`,
-//! with its data in rustyfiles' local data, so a portable copy or a test copy keeps it apart), finds its port and secret in its
+//! dsexplorer' side of HyperDownload, the download manager add-on (`addons.rs` installs it; its own repository is
+//! `gelenmedya/hyperdownload`). The add-on is a program of its own: dsexplorer starts it when a download is asked for (`serve`,
+//! with its data in dsexplorer' local data, so a portable copy or a test copy keeps it apart), finds its port and secret in its
 //! `rpc.json`, and speaks aria2's JSON-RPC to it on 127.0.0.1. A download is a card of the Status Center, like a copy: its bytes, its
 //! speed, pause and cancel.
 
@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 
 pub const ID: &str = "hyperdownload";
 
-/// The message a second launch (`rustyfiles.exe --hd-follow=<gid>`, started by the add-on's browser host) sends to the running
-/// rustyfiles: show this download as a card of the Status Center.
+/// The message a second launch (`dsexplorer.exe --hd-follow=<gid>`, started by the add-on's browser host) sends to the running
+/// dsexplorer: show this download as a card of the Status Center.
 pub const FOLLOW_PREFIX: &str = "hd-follow:";
 
 /// The browser extension's ids: while it is loaded unpacked (from the key in its manifest), and as the Chrome Web Store's item
@@ -30,17 +30,17 @@ const HOST_KEYS: &[&str] = &[
 ];
 
 /// After the add-on is installed (and at each start of it): the browser host's files beside the program (`host.json`: this
-/// rustyfiles' data folder, the Downloads folder and its own exe, so that the host started by a browser finds the same running
+/// dsexplorer' data folder, the Downloads folder and its own exe, so that the host started by a browser finds the same running
 /// program and shows its downloads here) and the browsers' registration of the host (current user's registry, its own keys only).
 pub fn register_host() {
     register_host_with(&crate::settings::Settings::load())
 }
 
 /// What `host.json` says: the add-on's data folder, the folder downloads go to (`settings`' own, else Windows' Downloads) and
-/// the rustyfiles that shows them.
+/// the dsexplorer that shows them.
 fn host_file(settings: &crate::settings::Settings, data: &Path, me: Option<&Path>) -> Value {
     let downloads = download_folder(settings).unwrap_or_else(|| data.to_path_buf());
-    json!({ "data": data, "downloads": downloads, "rustyfiles": me })
+    json!({ "data": data, "downloads": downloads, "dsexplorer": me })
 }
 
 /// [`register_host`] with the settings as they are NOW.
@@ -56,10 +56,10 @@ pub fn register_host_with(settings: &crate::settings::Settings) {
     let host = host_file(settings, &data, me.as_deref());
     let _ = std::fs::write(dir.join("host.json"), serde_json::to_vec_pretty(&host).unwrap_or_default());
     let origins: Vec<String> = EXTENSION_IDS.iter().map(|id| format!("chrome-extension://{id}/")).collect();
-    let manifest = json!({ "name": HOST_NAME, "description": "HyperDownload, the download manager of rustyfiles", "path": exe, "type": "stdio", "allowed_origins": origins });
+    let manifest = json!({ "name": HOST_NAME, "description": "HyperDownload, the download manager of dsexplorer", "path": exe, "type": "stdio", "allowed_origins": origins });
     let manifest_path = dir.join("native-host.json");
     // a copy with settings of its own (a test copy) never points the user's browsers at its add-on
-    let test_copy = std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty());
+    let test_copy = std::env::var_os("DSEXPLORER_CONFIG_DIR").is_some_and(|d| !d.is_empty());
     if !test_copy {
         // The add-on's own registration FIRST, and waited for: Firefox's host, "Open with" for .torrent files and magnet links
         // when nothing else takes them (HyperDownload issues 6 and 7). It also writes the browsers' manifest, with the extension
@@ -91,15 +91,15 @@ pub fn register_host_with(settings: &crate::settings::Settings) {
     }
 }
 
-/// Whether the browsers' manifest beside the add-on allows every extension id this rustyfiles knows. Pure.
+/// Whether the browsers' manifest beside the add-on allows every extension id this dsexplorer knows. Pure.
 fn manifest_allows_all(manifest: &Value) -> bool {
     let allowed: Vec<&str> = manifest["allowed_origins"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     EXTENSION_IDS.iter().all(|id| allowed.iter().any(|o| o.trim_end_matches('/') == format!("chrome-extension://{id}")))
 }
 
-/// At a start of rustyfiles: when the add-on is installed and its browsers' manifest does not allow an extension id this version
-/// knows (the manifest was written by an older rustyfiles, before the extension was in a store), it is written again. Without
-/// this an updated rustyfiles would only do so the next time IT starts the add-on, which someone who only downloads from the
+/// At a start of dsexplorer: when the add-on is installed and its browsers' manifest does not allow an extension id this version
+/// knows (the manifest was written by an older dsexplorer, before the extension was in a store), it is written again. Without
+/// this an updated dsexplorer would only do so the next time IT starts the add-on, which someone who only downloads from the
 /// browser never does. Blocking (see [`register_host_with`]): call it off the interface thread.
 pub fn refresh_host_if_stale() {
     let Some(exe) = crate::addons::program(ID) else { return };
@@ -112,7 +112,7 @@ pub fn refresh_host_if_stale() {
 
 /// Before the add-on is removed: the browsers forget the host.
 pub fn unregister_host() {
-    if std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty()) {
+    if std::env::var_os("DSEXPLORER_CONFIG_DIR").is_some_and(|d| !d.is_empty()) {
         return;
     }
     // the add-on's own entries first, while its program is still there (Firefox's host, "Open with", the magnet handler it set)
@@ -299,14 +299,14 @@ pub fn connect() -> Result<Rpc, Unavailable> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // no console window; not tied to this process (it goes on with the downloads when rustyfiles closes)
+        // no console window; not tied to this process (it goes on with the downloads when dsexplorer closes)
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         cmd.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS);
     }
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     // (the variables of a test copy are not handed on: the add-on has its own folders by its arguments)
-    cmd.env_remove("RUSTYFILES_CONFIG_DIR");
+    cmd.env_remove("DSEXPLORER_CONFIG_DIR");
     cmd.spawn().map_err(|e| Unavailable::NoAnswer(format!("{}: {e}", exe.display())))?;
     let until = Instant::now() + Duration::from_secs(15);
     while Instant::now() < until {
@@ -321,11 +321,11 @@ pub fn connect() -> Result<Rpc, Unavailable> {
 /// Downloads in progress by their unfinished file (`<file>.hdpart`): the share done, for that file's icon in its folder.
 static PART_PROGRESS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<PathBuf, f32>>> = std::sync::LazyLock::new(Default::default);
 
-/// How far the download behind this unfinished file (`<file>.hdpart`) is, 0 to 1, while rustyfiles follows it.
+/// How far the download behind this unfinished file (`<file>.hdpart`) is, 0 to 1, while dsexplorer follows it.
 pub fn part_progress(part: &Path) -> Option<f32> {
-    // (a debug build can be shown one without a download: `RUSTYFILES_TRY_PART=<file>.hdpart|0.4`)
+    // (a debug build can be shown one without a download: `DSEXPLORER_TRY_PART=<file>.hdpart|0.4`)
     #[cfg(debug_assertions)]
-    if let Some((p, f)) = std::env::var("RUSTYFILES_TRY_PART").ok().as_deref().and_then(|v| v.rsplit_once('|'))
+    if let Some((p, f)) = std::env::var("DSEXPLORER_TRY_PART").ok().as_deref().and_then(|v| v.rsplit_once('|'))
         && Path::new(p) == part
     {
         return f.parse().ok();
@@ -706,7 +706,7 @@ mod tests {
         assert_eq!(history_source(&link, "https://example.com/b.zip", &status), "https://example.com/b.zip");
     }
 
-    /// The store's extension can only talk to the program when the manifest names its id: a manifest an older rustyfiles wrote
+    /// The store's extension can only talk to the program when the manifest names its id: a manifest an older dsexplorer wrote
     /// (the unpacked id alone) is found wanting, one with every id is not.
     #[test]
     fn a_manifest_without_a_known_extension_id_is_written_again() {
@@ -724,10 +724,10 @@ mod tests {
         let data = Path::new("data-folder");
         let mut s = crate::settings::Settings::default();
         s.hd_downloads = "chosen-folder".into();
-        let host = host_file(&s, data, Some(Path::new("rustyfiles.exe")));
+        let host = host_file(&s, data, Some(Path::new("dsexplorer.exe")));
         assert_eq!(host["downloads"], json!("chosen-folder"));
         assert_eq!(host["data"], json!("data-folder"));
-        assert_eq!(host["rustyfiles"], json!("rustyfiles.exe"));
+        assert_eq!(host["dsexplorer"], json!("dsexplorer.exe"));
         // none chosen: Windows' Downloads folder (or the data folder where Windows names none), never an empty text
         s.hd_downloads = "  ".into();
         let host = host_file(&s, data, None);
@@ -799,7 +799,7 @@ mod e2e {
         let tmp = std::env::temp_dir().join(format!("rf-hd-e2e-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(tmp.join("out")).unwrap();
-        unsafe { std::env::set_var("RUSTYFILES_CONFIG_DIR", tmp.join("cfg")) };
+        unsafe { std::env::set_var("DSEXPLORER_CONFIG_DIR", tmp.join("cfg")) };
         // the add-on, installed as the Add-ons page does it
         use sha2::Digest;
         let sha: String = sha2::Sha256::digest(std::fs::read(&zip).unwrap()).iter().map(|b| format!("{b:02x}")).collect();
@@ -858,7 +858,7 @@ mod e2e {
         assert!(connect().is_ok());
         let _ = rpc.call("aria2.shutdown", vec![]);
         std::thread::sleep(Duration::from_millis(800));
-        unsafe { std::env::remove_var("RUSTYFILES_CONFIG_DIR") };
+        unsafe { std::env::remove_var("DSEXPLORER_CONFIG_DIR") };
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

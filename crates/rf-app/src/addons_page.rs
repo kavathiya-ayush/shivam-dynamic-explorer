@@ -1,4 +1,4 @@
-//! Settings > Eklentiler, the store: the add-ons rustyfiles can install (`addons.rs`), each with its version, licence and source, and Install,
+//! Settings > Eklentiler, the store: the add-ons dsexplorer can install (`addons.rs`), each with its version, licence and source, and Install,
 //! Update and Remove. The list is read when the page is first shown (and with "Yeniden dene" after a failure); an install runs on a
 //! thread of its own and says how far it is.
 //!
@@ -201,8 +201,8 @@ pub fn update_waiting() -> Option<String> {
     WAITING.lock().ok()?.first().map(|i| format!("{} {}", i.name, i.version))
 }
 
-/// Starts the background checks for add-on updates. (A test copy with its own `RUSTYFILES_CONFIG_DIR` has its own add-ons there,
-/// so it checks and updates only those; `RUSTYFILES_ADDONS_MANIFEST` gives it a list of its own.)
+/// Starts the background checks for add-on updates. (A test copy with its own `DSEXPLORER_CONFIG_DIR` has its own add-ons there,
+/// so it checks and updates only those; `DSEXPLORER_ADDONS_MANIFEST` gives it a list of its own.)
 pub fn start_checks(cx: &mut App) {
     cx.spawn(async move |cx| {
         cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
@@ -547,7 +547,7 @@ fn decode_logo(bytes: &[u8], url: &str) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
 }
 
-/// Whether an add-on has settings of its own in rustyfiles (its card gets a "Settings" button).
+/// Whether an add-on has settings of its own in dsexplorer (its card gets a "Settings" button).
 fn has_settings(id: &str) -> bool {
     id == crate::hyperdownload::ID || id == "hypertask"
 }
@@ -680,10 +680,10 @@ pub(crate) fn pill(p: &Palette, icon: Option<L>, text: impl Into<SharedString>, 
         .into_any_element()
 }
 
-/// The maker's badge: "rustyfiles" (accent) or "Community · author" (neutral).
+/// The maker's badge: "dsexplorer" (accent) or "Community · author" (neutral).
 pub(crate) fn maker_badge(p: &Palette, maker: addons::Maker, author: Option<&str>) -> AnyElement {
     match maker {
-        addons::Maker::Rustyfiles => pill(p, Some(L::BadgeCheck), "rustyfiles", true),
+        addons::Maker::Dsexplorer => pill(p, Some(L::BadgeCheck), "DS Explorer", true),
         addons::Maker::Community => {
             let who = author.map(str::trim).filter(|a| !a.is_empty());
             let text = match who {
@@ -867,7 +867,7 @@ fn addon_card(info: &AddonInfo, p: &Palette, cx: &mut App) -> AnyElement {
             let can_open = program.is_some();
             if let Some(exe) = program {
                 row = row.child(action(SharedString::from(format!("addon-open-{id}")), p, t!("Aç"), !update, move |_, cx| {
-                    // (the add-on takes rustyfiles' theme and language for its first frame: HyperTask's README)
+                    // (the add-on takes dsexplorer' theme and language for its first frame: HyperTask's README)
                     let s = cx.global::<crate::settings::Settings>();
                     let theme = match s.theme {
                         crate::settings::ThemePref::System => "system",
@@ -1242,7 +1242,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         v_flex()
             .pb_1()
             // (the page's title, "Eklenti mağazası", is the Settings shell's own)
-            .child(div().max_w(px(640.)).text_sm().text_color(p.text_secondary).child(t!("Eklentiler rustyfiles'a ayrı programlar olarak eklenir: yalnızca siz kurunca indirilir, rustyfiles'ın listesindeki parmak iziyle (SHA-256) denetlenir ve istediğiniz zaman kaldırılır.")))
+            .child(div().max_w(px(640.)).text_sm().text_color(p.text_secondary).child(t!("Eklentiler DS Explorer'a ayrı programlar olarak eklenir: yalnızca siz kurunca indirilir, DS Explorer'ın listesindeki parmak iziyle (SHA-256) denetlenir ve istediğiniz zaman kaldırılır.")))
             .into_any_element(),
     ];
     let st = state(cx);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns the MIT-licensed themes of Zed's extension registry into rustyfiles store themes.
+"""Turns the MIT-licensed themes of Zed's extension registry into dsexplorer store themes.
 
     python scripts/zed_themes.py [--cache DIR] [--jobs N] [--limit N]
 
@@ -10,7 +10,7 @@ What it does (Python 3 standard library only; GitHub API calls go through the `g
 2. keeps the extensions whose repository GitHub calls MIT *and* whose LICENSE file (the one at the extension's path, else the
    repository's) reads as the MIT licence; anything unclear is skipped and counted;
 3. downloads each `themes/*.json` of those (a Zed theme family: {"themes": [{"name", "appearance", "style"}]}) and converts every
-   variant to a rustyfiles `theme.toml` (docs/themes.md; the palette's keys are crates/rf-app/src/themes.rs COLOR_KEYS);
+   variant to a dsexplorer `theme.toml` (docs/themes.md; the palette's keys are crates/rf-app/src/themes.rs COLOR_KEYS);
 4. writes themes/zed/<extension-id>--<variant>/{theme.toml, LICENSE, SOURCE.txt} (the folder is replaced as a whole) and rewrites
    the community part of themes.json: the entries that are not `by: community` stay first and unchanged.
 
@@ -31,7 +31,7 @@ import urllib.request
 from collections import Counter
 
 REGISTRY = "zed-industries/extensions"
-RAW = "https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/themes/zed"
+RAW = "https://raw.githubusercontent.com/kavathiya-ayush/shivam-dynamic-explorer/main/themes/zed"
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 COLOR_KEYS = [
@@ -81,7 +81,7 @@ def fetch_raw(owner, repo, sha, path):
     def go():
         for _ in range(3):
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "rustyfiles-zed-themes"}), timeout=30) as r:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "dsexplorer-zed-themes"}), timeout=30) as r:
                     return r.read().decode("utf-8", "replace")
             except Exception:
                 continue
@@ -192,7 +192,7 @@ def ensure_contrast(fg, bg, want):
     return fg, False
 
 
-# ------------------------------------------------------------------ Zed theme -> rustyfiles theme
+# ------------------------------------------------------------------ Zed theme -> dsexplorer theme
 
 def first(style, *keys):
     for k in keys:

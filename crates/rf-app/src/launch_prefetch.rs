@@ -1,7 +1,7 @@
-//! A folder handed to the running rustyfiles by another launch (the taskbar, Win+E, a program's "show in folder") is read from the
+//! A folder handed to the running dsexplorer by another launch (the taskbar, Win+E, a program's "show in folder") is read from the
 //! moment its line arrives, while its window is still being made.
 //!
-//! WHY (measured 2026-12-11 on the 100 000-file folder of the speed test, rustyfiles running in the background): the line arrives
+//! WHY (measured 2026-12-11 on the 100 000-file folder of the speed test, dsexplorer running in the background): the line arrives
 //! about 22 ms after the launch, the new window takes 24 ms to make (the same every time), and only then did its view start reading
 //! the folder, which takes 40-44 ms more. Reading it at once lays the two side by side: the list is whole about 24 ms sooner, and
 //! the last part of it lands less often a frame later (the spread of 91-128 ms in twenty opens).

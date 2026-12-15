@@ -10,7 +10,7 @@
 //!   "Önerilenler" (the documents opened most recently, two columns; the setting `dock_start_recommended`). ALL APPS ("Tümü" opens it,
 //!   "Geri" and Escape and Backspace on an empty search lead back): "Tüm uygulamalar", every installed app in the alphabet of the
 //!   user's language with letter headers, in the app's virtual list: only the rows in view are built and only they ask for an icon.
-//! * With a query: the result list of the quick search (`quick_search::search_local`, and the files the running rustyfiles answers
+//! * With a query: the result list of the quick search (`quick_search::search_local`, and the files the running dsexplorer answers
 //!   over a pipe: `search_pipe`). Local rows appear within a frame of the keystroke; the files arrive after them without moving the row
 //!   the user is on (`search.rs`).
 //! * Bottom: the user's account picture and name, the gear (Windows' Settings) and the power button (Kilitle, Uyku, Oturumu kapat,
@@ -18,7 +18,7 @@
 //!
 //! Keyboard: typing goes to the field wherever the pointer was last clicked; the arrows move through the grid, the recommended entries
 //! and the list (or the results), Page Up and Page Down turn the grid's pages, Tab goes field, Tümü (Geri), gear, power; Enter starts
-//! the one under the cursor, Ctrl+Enter shows it in its folder in rustyfiles, Escape steps back (query, all apps, then the panel).
+//! the one under the cursor, Ctrl+Enter shows it in its folder in dsexplorer, Escape steps back (query, all apps, then the panel).
 //! With the field in the island's row under the content the way to the content is Up and the way back Down, and Tab follows the order on
 //! the screen (`rf_win::dock::startkeys`). The result list reads top down with the best match first, selected and marked "Enter".
 //!
@@ -104,7 +104,7 @@ struct AppMenu {
 /// Whether a click or Enter does anything: the panel is shown, it is not on its way out (a choice was made: a double click or a held
 /// Enter must not choose twice) and no menu was dismissed a moment ago (the second click of a double click on a menu item must not
 /// fall through to what lies under the place the menu was).
-/// Whether the dock may start a window-less rustyfiles by itself now, `last` being when it last did.
+/// Whether the dock may start a window-less dsexplorer by itself now, `last` being when it last did.
 fn auto_start_due(last: Option<Instant>, now: Instant) -> bool {
     last.is_none_or(|t| now.duration_since(t) >= AUTO_START_EVERY)
 }
@@ -131,7 +131,7 @@ enum AppMenuItem {
 
 /// Where the shortcuts made for packaged apps are kept (`startdrag::link_for`): made once, read after that, made again if gone.
 pub(super) fn app_link_cache() -> PathBuf {
-    std::env::temp_dir().join("rustyfiles-app-links")
+    std::env::temp_dir().join("dsexplorer-app-links")
 }
 
 /// `<dir>\<name>.lnk`, or `<name> (2).lnk` and so on when that is taken: a new shortcut never replaces a file. Reads the disk.
@@ -261,7 +261,7 @@ pub struct StartView {
     _starter: Option<Task<()>>,
     /// Reads the list again while the panel is open when a program's shortcut comes or goes (issue 2662).
     _apps_changed: Task<()>,
-    /// When the dock last started a window-less rustyfiles by itself for the file search (see [`auto_start_due`]).
+    /// When the dock last started a window-less dsexplorer by itself for the file search (see [`auto_start_due`]).
     auto_started: Option<Instant>,
 
     icons: IconCache,
@@ -820,7 +820,7 @@ impl StartView {
         }));
     }
 
-    /// Asks the running rustyfiles for files; its answer comes to `on_files_reply`. No answer to the pipe write means no rustyfiles.
+    /// Asks the running dsexplorer for files; its answer comes to `on_files_reply`. No answer to the pipe write means no dsexplorer.
     fn request_files(&mut self, cx: &mut Context<Self>) {
         let id = search_pipe::next_id();
         self.files_req = id;
@@ -841,10 +841,10 @@ impl StartView {
                     me.files_state = Files::Pending;
                     return true;
                 }
-                // nobody is listening: no rustyfiles is running (unless one is already on its way). The files need its index, so one is
+                // nobody is listening: no dsexplorer is running (unless one is already on its way). The files need its index, so one is
                 // started without a window, as if the user had chosen the row that offers it: typing in Start is asking for them. (A user
                 // with "run in the background" off saw no files at all and did not notice the row.) Not more than once a minute, so a
-                // rustyfiles that cannot start is not started again at every keystroke; then the row stays the way.
+                // dsexplorer that cannot start is not started again at every keystroke; then the row stays the way.
                 if me.files_state != Files::Starting {
                     let now = Instant::now();
                     if auto_start_due(me.auto_started, now) {
@@ -1016,7 +1016,7 @@ impl StartView {
             return;
         }
         Self::let_it_come_forward();
-        super::actions::run_rustyfiles(super::actions::show_in_folder_args(&path));
+        super::actions::run_dsexplorer(super::actions::show_in_folder_args(&path));
         self.finish(cx);
     }
 
@@ -1182,7 +1182,7 @@ impl StartView {
                     (Target::Path { path, .. }, How::ShowInFolder) => self.show_app_location(path.clone(), cx),
                     (Target::Path { path, dir: true }, How::Open) => {
                         Self::let_it_come_forward();
-                        super::actions::run_rustyfiles(vec![path.display().to_string()]);
+                        super::actions::run_dsexplorer(vec![path.display().to_string()]);
                         self.finish(cx);
                     }
                     (Target::Path { path, dir: false }, How::Open) => {
@@ -1239,7 +1239,7 @@ impl StartView {
         }
     }
 
-    /// The row "start rustyfiles in the background" was chosen: start it and ask again when it answers on its pipe.
+    /// The row "start dsexplorer in the background" was chosen: start it and ask again when it answers on its pipe.
     fn start_main(&mut self, cx: &mut Context<Self>) {
         if !self.live() {
             return;
@@ -1783,7 +1783,7 @@ impl StartView {
             let sel = ix == self.sel_ix;
             let (title, detail, icon): (SharedString, String, AnyElement) = match entry {
                 Entry::StartMain => (
-                    t!("Dosyaları aramak için rustyfiles'ı arka planda başlat").into(),
+                    t!("Dosyaları aramak için DS Explorer'ı arka planda başlat").into(),
                     t!("Dosya dizini ana uygulamada tutulur; 10 dakika aranmazsa kendiliğinden kapanır").to_string(),
                     Icon::new(L::HardDrive).size(px(20.)).text_color(secondary).into_any_element(),
                 ),
@@ -2132,10 +2132,10 @@ mod tests {
     use crate::t;
     use std::time::{Duration, Instant};
 
-    /// Typing in Start with no rustyfiles running starts one without a window for the files, at once the first time and then not
+    /// Typing in Start with no dsexplorer running starts one without a window for the files, at once the first time and then not
     /// more than once a minute (one that cannot start is not started again at every keystroke).
     #[test]
-    fn the_dock_starts_rustyfiles_for_the_files_at_once_and_then_at_most_once_a_minute() {
+    fn the_dock_starts_dsexplorer_for_the_files_at_once_and_then_at_most_once_a_minute() {
         let now = Instant::now();
         assert!(auto_start_due(None, now));
         assert!(!auto_start_due(Some(now), now + Duration::from_secs(5)));

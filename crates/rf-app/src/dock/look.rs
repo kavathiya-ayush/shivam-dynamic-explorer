@@ -158,7 +158,7 @@ pub fn set_opacity(v: Option<u8>) {
     OPACITY.store(raw, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Settings > Dock > "One bar follows the app's theme" is on and the style is One bar: islands and popups take RustyFiles' theme palette.
+/// Settings > Dock > "One bar follows the app's theme" is on and the style is One bar: islands and popups take DSExplorer' theme palette.
 pub fn follows_app_theme() -> bool {
     APP_THEME.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -167,8 +167,8 @@ pub fn set_follows_app_theme(on: bool) {
     APP_THEME.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// True while the dock follows the app's theme and RustyFiles' Appearance material is not HyperGlass (`BackdropPref::Glass`),
-/// so dock popups (Start, Tray overflow, etc.) use RustyFiles' themed surface instead of HyperGlass refraction.
+/// True while the dock follows the app's theme and DSExplorer' Appearance material is not HyperGlass (`BackdropPref::Glass`),
+/// so dock popups (Start, Tray overflow, etc.) use DSExplorer' themed surface instead of HyperGlass refraction.
 pub fn popup_no_glass() -> bool {
     POPUP_NO_GLASS.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -292,7 +292,7 @@ pub fn placeholder_fill(dark: bool) -> Tint {
     if dark { Tint::new(0xFFFFFF, 0.14) } else { Tint::new(0x000000, 0.10) }
 }
 
-/// Resolves RustyFiles' active theme palette (Light / Dark / OLED Black / custom `theme.toml` + custom accent)
+/// Resolves DSExplorer' active theme palette (Light / Dark / OLED Black / custom `theme.toml` + custom accent)
 /// for the dock while it follows the app's theme, without needing a GPUI `Window`.
 pub fn app_theme(system_dark: bool) -> crate::theme::Palette {
     let mut p = match crate::settings::theme_override() {
@@ -318,7 +318,7 @@ pub fn hsla_to_rgb_over(c: Hsla, base_rgb: u32) -> u32 {
     (mix(rgba.r, 16) << 16) | (mix(rgba.g, 8) << 8) | mix(rgba.b, 0)
 }
 
-/// Packed `(fill_rgb, border_rgb)` for the One bar's solid backdrop from RustyFiles' active theme palette.
+/// Packed `(fill_rgb, border_rgb)` for the One bar's solid backdrop from DSExplorer' active theme palette.
 pub fn solid_bar_rgb(p: &crate::theme::Palette) -> (u32, u32) {
     let base = if p.dark { 0x1C1C1E } else { 0xF3F3F3 };
     let fill = if crate::settings::theme_override() == crate::settings::ThemePref::Black {

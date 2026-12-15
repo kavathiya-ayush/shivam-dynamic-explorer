@@ -41,7 +41,7 @@ jobs:
             | ($t | test("\\b(iex|invoke-expression)\\b|\\|\\s*(powershell|pwsh|cmd|sh|bash)\\b"; "i")) as $run
             | ($t | test("-(e|enc|encodedcommand)\\s+[A-Za-z0-9+/=]{40,}|\\bmshta(\\.exe)?\\s+(https?|javascript|vbscript):"; "i")) as $alone
             | ($t | test("-f\\s*[\"\\x27]|\\[char\\]|frombase64string"; "i")) as $hidden
-            | ($t | test("get\\.scoop\\.sh|github\\.com/gelenmedya/|githubusercontent\\.com/gelenmedya/"; "i")) as $allowed
+            | ($t | test("get\\.scoop\\.sh|github\\.com/kavathiya-ayush/|githubusercontent\\.com/kavathiya-ayush/"; "i")) as $allowed
             | $alone or ($fetch and $run and ($hidden or ($allowed | not)))'
           if [ -n "$(jq -r '.comment.id // empty' "$ev")" ]; then
             kind=comment
@@ -64,7 +64,7 @@ jobs:
             echo
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          warn="A comment here told readers to paste a command that downloads and runs a script from an unknown site. It was removed automatically. Please never run commands like that from an issue or a comment; fixes for rustyfiles come only through its releases."
+          warn="A comment here told readers to paste a command that downloads and runs a script from an unknown site. It was removed automatically. Please never run commands like that from an issue or a comment; fixes for dsexplorer come only through its releases."
           if [ "${GITHUB_EVENT_NAME}" = "discussion_comment" ]; then
             node=$(jq -r '.comment.node_id' "$ev")
             gh api graphql -f query='mutation($id:ID!){deleteDiscussionComment(input:{id:$id}){clientMutationId}}' -f id="$node"

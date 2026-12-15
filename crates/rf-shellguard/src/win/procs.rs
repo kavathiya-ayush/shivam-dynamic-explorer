@@ -167,7 +167,7 @@ pub fn mark_startup_run() -> bool {
 
 /// Starts Windows' `ShellAppRuntime.exe`, the host Store apps need to finish starting, which Explorer starts at sign-in.
 ///
-/// WHY (issue 771): with rustyfiles as the shell, Settings, the Store and Calculator came up as white splash screens (TWinUI
+/// WHY (issue 771): with dsexplorer as the shell, Settings, the Store and Calculator came up as white splash screens (TWinUI
 /// `0x80040900`): their process starts in its AppContainer, but the activation is finished by the shell side that ShellAppRuntime
 /// provides. It must come BEFORE the host: started after it, the frames stayed on the splash screen. `Ok(false)`: not needed
 /// (Explorer or ShellAppRuntime already own the shell window) or not there (Windows 10, older builds). It waits at most 5 s for
@@ -200,7 +200,7 @@ pub fn start_shell_app_runtime() -> Result<bool, String> {
 /// The colour of the session's bare desktop, for this session only: the wallpaper's colour the shell kept (`desktop-colour.txt` in
 /// `dir`, see rf-win's `desktop_colour`), else black. True when Windows took it.
 ///
-/// WHY (the user's PC, 2026-12-11): at sign-in the screen flashed pink twice before rustyfiles' desktop came up. Whatever shows
+/// WHY (the user's PC, 2026-12-11): at sign-in the screen flashed pink twice before dsexplorer' desktop came up. Whatever shows
 /// before it is painted with Control Panel's solid "Background" colour: Windows' bare desktop, and ShellAppRuntime's desktop window
 /// in the moment before it is hidden. That colour was 195 0 82 on that PC, a value Explorer covers with the wallpaper at once, so
 /// the user had never seen it. `SetSysColors` changes the colour for the running session only and writes nothing to the registry
@@ -333,7 +333,7 @@ impl Processes for RealProcesses {
         let ev = unsafe { CreateEventW(None, true, false, PCWSTR(name.as_ptr())) }.map_err(|e| format!("the ready event: {e}"))?;
         self.ready = Some(ev.0 as isize);
         let mut cmd = Command::new(&launch.exe);
-        cmd.args(&launch.args).env("RUSTYFILES_SHELL_READY_EVENT", &launch.ready_event).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.args(&launch.args).env("DSEXPLORER_SHELL_READY_EVENT", &launch.ready_event).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         if self.no_window {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
@@ -463,7 +463,7 @@ impl Processes for RealProcesses {
         // the Store apps' host the guard started at sign-in holds the shell window, and Explorer would not take the desktop over
         // (issue 812); not for a stand-in, whose runs know nothing of it
         if self.explorer_stand_in.is_none() && end_shell_app_runtime() {
-            eprintln!("rustyfiles-shellguard: ended ShellAppRuntime, which held the shell window, so Explorer can take the desktop");
+            eprintln!("dsexplorer-shellguard: ended ShellAppRuntime, which held the shell window, so Explorer can take the desktop");
         }
         let mut cmd = Command::new(&path);
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());

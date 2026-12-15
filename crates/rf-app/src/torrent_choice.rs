@@ -206,7 +206,7 @@ pub fn open(name: String, files: Vec<(String, u64)>, suggested: Vec<usize>, repl
 }
 
 /// Takes the layer away. It never touches the view itself: it is called from the view's own handlers, while the view is being
-/// updated (updating it again there panicked: Escape and Cancel closed rustyfiles). An answer not given by then is "cancelled",
+/// updated (updating it again there panicked: Escape and Cancel closed dsexplorer). An answer not given by then is "cancelled",
 /// given when the view goes (`Drop`), so the download's thread never waits for ever.
 fn close(window: &mut Window, cx: &mut App) {
     let Some(Some((_, _, restore))) = cx.try_global::<Host>().map(|h| h.0.clone()) else { return };

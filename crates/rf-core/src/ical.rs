@@ -1,5 +1,5 @@
 //! Reading a published calendar (iCalendar, RFC 5545: the "secret address in iCal format" of Google Calendar, Outlook's and Apple's
-//! published links) for the Dock's calendar: what happens on which day (a Discord request, 2026-12-05: "Rustyfiles calendar sync with
+//! published links) for the Dock's calendar: what happens on which day (a Discord request, 2026-12-05: "Dsexplorer calendar sync with
 //! Google calendar", read-only, no sign-in). Pure: the text in, the events and their days out; fetching is the caller's.
 //!
 //! What is read: VEVENTs with SUMMARY, LOCATION, DTSTART / DTEND (or DURATION in whole days), all-day or timed; RRULE with FREQ

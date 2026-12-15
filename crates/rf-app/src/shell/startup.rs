@@ -1,5 +1,5 @@
-//! The start-up programs, when rustyfiles is the Windows shell. Explorer starts at every sign-in what the user has set to start with
-//! Windows (the Run keys, RunOnce, the Startup folders), skipping what Task Manager's Startup tab switched off. With rustyfiles as
+//! The start-up programs, when dsexplorer is the Windows shell. Explorer starts at every sign-in what the user has set to start with
+//! Windows (the Run keys, RunOnce, the Startup folders), skipping what Task Manager's Startup tab switched off. With dsexplorer as
 //! the shell nobody did: enabled programs never started (graphics driver helpers among them, issue 812), and what did start, started
 //! itself through a task or a service of its own (issue 1285: "some apps I disabled open, some enabled ones don't").
 //!
@@ -10,7 +10,7 @@
 //! sign-in marker (a host the guard restarts after a crash does not start the list again).
 //!
 //! The decisions and results go to `shell-startup.log` in the app's data folder, with the programs' names (the user's own log);
-//! rustyfiles.log gets only the counts.
+//! dsexplorer.log gets only the counts.
 
 use std::io::Write as _;
 
@@ -25,7 +25,7 @@ pub fn run_once_per_sign_in() {
         let token = match ShellModeToken::detect() {
             Ok(t) => t,
             Err(why) => {
-                log::info!("shell: the start-up programs are not started by rustyfiles: {why:?}");
+                log::info!("shell: the start-up programs are not started by dsexplorer: {why:?}");
                 return;
             }
         };

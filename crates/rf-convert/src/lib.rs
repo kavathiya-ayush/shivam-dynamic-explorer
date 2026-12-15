@@ -1,4 +1,4 @@
-//! rustyfiles' converter (plan: a ring of target formats while dragging, "Convert" in the right-click menu, a command line; the
+//! dsexplorer' converter (plan: a ring of target formats while dragging, "Convert" in the right-click menu, a command line; the
 //! idea of Filee, with no outside program: every format is code of ours or a pure Rust crate).
 //!
 //! This crate is the part that is the same on every system: which files the converter takes, which targets a selection has, the

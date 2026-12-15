@@ -1,6 +1,6 @@
 # Packs the Microsoft Store edition (MSIX) from a folder of release files (notes/design/2026-12-08-store-edition.md).
 #
-#   scripts\msix-pack.ps1 -Files publish -Version 1.1.6 -Arch x64 -Out rustyfiles-x64.msix
+#   scripts\msix-pack.ps1 -Files publish -Version 1.1.6 -Arch x64 -Out dsexplorer-x64.msix
 #
 # The package is not signed: the Store signs what is uploaded to it. For a trial on this PC, -Stage leaves the unpacked layout
 # for `Add-AppxPackage -Register <stage>\AppxManifest.xml` (needs Windows' Developer Mode), or sign the .msix with a test
@@ -10,10 +10,10 @@ param(
     [Parameter(Mandatory = $true)][string]$Version,
     [ValidateSet('x64', 'arm64')][string]$Arch = 'x64',
     [Parameter(Mandatory = $true)][string]$Out,
-    # Partner Center › Product identity (Store ID 9N240DPGLG00, family GelenMedya.rustyfiles_3p6vatfpyx9c6)
-    [string]$Name = 'GelenMedya.rustyfiles',
+    # Partner Center › Product identity (Store ID 9N240DPGLG00, family GelenMedya.dsexplorer_3p6vatfpyx9c6)
+    [string]$Name = 'GelenMedya.dsexplorer',
     [string]$Publisher = 'CN=DB74A1A4-2231-4AE9-B7B8-219A71D703EF',
-    [string]$PublisherDisplay = 'Gelen Medya',
+    [string]$PublisherDisplay = 'Shivam Dynamic',
     [string]$Stage = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -24,12 +24,12 @@ $nums = @($Version.Split('-')[0].Split('.') | ForEach-Object { [int]$_ })
 while ($nums.Count -lt 3) { $nums += 0 }
 $v4 = "$($nums[0]).$($nums[1]).$($nums[2]).0"
 
-if (-not $Stage) { $Stage = Join-Path ([IO.Path]::GetTempPath()) "rustyfiles-msix-$Arch" }
+if (-not $Stage) { $Stage = Join-Path ([IO.Path]::GetTempPath()) "dsexplorer-msix-$Arch" }
 if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
 New-Item -ItemType Directory $Stage | Out-Null
 
 # the program files, without what belongs to the Velopack edition only (its launcher)
-Get-ChildItem $Files -File | Where-Object { $_.Name -ne 'rustyfiles-launcher.exe' } | Copy-Item -Destination $Stage
+Get-ChildItem $Files -File | Where-Object { $_.Name -ne 'dsexplorer-launcher.exe' } | Copy-Item -Destination $Stage
 Copy-Item (Join-Path $root 'packaging/msix/Assets') -Destination (Join-Path $Stage 'Assets') -Recurse
 
 $m = Get-Content (Join-Path $root 'packaging/msix/AppxManifest.xml') -Raw

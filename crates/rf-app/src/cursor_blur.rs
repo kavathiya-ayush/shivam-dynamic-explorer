@@ -1,4 +1,4 @@
-//! Pointer motion blur, rustyfiles' side: starts the helper `rustyfiles.exe --cursor-blur` (rf_win::cursor_blur, which does the
+//! Pointer motion blur, dsexplorer' side: starts the helper `dsexplorer.exe --cursor-blur` (rf_win::cursor_blur, which does the
 //! watching and drawing) while the switch is on, tells it the settings, and starts it again if it dies. The design:
 //! notes/design/2026-12-13-imlec-bulanikligi.md.
 //!
@@ -9,7 +9,7 @@
 //!
 //! THE PIPE. The helper's stdin is ours: one line of settings each time they change, and closing it ends the helper (so it never
 //! outlives this process). Its own crash or hang ends only the effect; it is started again after 1 s, 5 s and 30 s, and a fourth
-//! crash leaves it off until the next start of rustyfiles.
+//! crash leaves it off until the next start of dsexplorer.
 //!
 //! Nothing here runs on the interface thread: `sync` only hands the wish to the supervisor's thread.
 
@@ -47,7 +47,7 @@ fn owner(s: &Settings) -> bool {
     MAIN_OWNER.load(Ordering::Relaxed) && !s.dock_enabled
 }
 
-/// The settings of the helper, from rustyfiles' settings (clamped to what the helper takes).
+/// The settings of the helper, from dsexplorer' settings (clamped to what the helper takes).
 pub fn params(s: &Settings) -> Params {
     Params::parse(
         &format!(
@@ -159,7 +159,7 @@ fn supervise(rx: Receiver<Cmd>, tx: Sender<Cmd>) {
                                 log::warn!("cursor blur: the helper ended; starting it again in {} s", d.as_secs());
                                 retry_at = Some(Instant::now() + d);
                             }
-                            None => log::warn!("cursor blur: the helper keeps ending; it stays off until rustyfiles starts again"),
+                            None => log::warn!("cursor blur: the helper keeps ending; it stays off until dsexplorer starts again"),
                         }
                     }
                 }

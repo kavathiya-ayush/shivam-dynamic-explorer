@@ -1,5 +1,5 @@
-//! rustyfiles' own look outside the interface: the wordmark (the logo beside the name, as outlines, from
-//! `assets/rustyfiles-wordmark.svg`, made by `tools/make_wordmark.py`) and the brand fonts (Bricolage Grotesque for words,
+//! dsexplorer' own look outside the interface: the wordmark (the logo beside the name, as outlines, from
+//! `assets/dsexplorer-wordmark.svg`, made by `tools/make_wordmark.py`) and the brand fonts (Bricolage Grotesque for words,
 //! Doto for the big numbers; `assets/fonts`, SIL OFL 1.1). The speed test card is drawn with them, and the About page shows the
 //! wordmark at its top. The fonts are read only by the card's SVG renderer, never loaded into the interface.
 
@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gpui_kit::RenderImage;
 
 /// The wordmark's SVG: ink `#f2f0ec` for "rusty", ember for "files" and the logo's own colours.
-pub const WORDMARK: &str = include_str!("../assets/rustyfiles-wordmark.svg");
+pub const WORDMARK: &str = include_str!("../assets/dsexplorer-wordmark.svg");
 
 /// The ink the wordmark is made with (for a dark background).
 pub const WORDMARK_INK: &str = "#f2f0ec";

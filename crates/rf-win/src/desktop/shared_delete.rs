@@ -1,9 +1,9 @@
 //! Deleting items of the Public Desktop (`C:\Users\Public\Desktop`), the folder every account on the PC shares. Installers put their
 //! shortcuts there, and only an administrator may delete them, so the desktop used to refuse ("Public Desktop and system items are not
-//! changed here", reported on Discord on 2026-12-13). Explorer deletes them after Windows' administrator prompt; so does rustyfiles now.
+//! changed here", reported on Discord on 2026-12-13). Explorer deletes them after Windows' administrator prompt; so does dsexplorer now.
 //!
-//! The delete runs in a copy of rustyfiles started with Windows' "runas" verb ([`delete_elevated`]): Windows asks the user (UAC), and the
-//! elevated copy deletes and ends ([`helper_main`]). The shell's own copy engine is not used: without Explorer (rustyfiles as the shell)
+//! The delete runs in a copy of dsexplorer started with Windows' "runas" verb ([`delete_elevated`]): Windows asks the user (UAC), and the
+//! elevated copy deletes and ends ([`helper_main`]). The shell's own copy engine is not used: without Explorer (dsexplorer as the shell)
 //! it never finishes (see `engine_guard.rs`), and the elevated copy needs nothing of the shell. Because that copy runs with
 //! administrator rights, it trusts nothing it is given: it asks Windows itself where the Public Desktop is and deletes only items that
 //! lie directly in it ([`is_direct_child`]), without following a link out of it.

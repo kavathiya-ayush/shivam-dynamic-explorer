@@ -1,13 +1,13 @@
-# For AI coding agents working on rustyfiles
+# For AI coding agents working on dsexplorer
 
 Short rules for a tool that writes code here (and for the person driving it). The human version is
 [CONTRIBUTING.md](CONTRIBUTING.md); where the two differ, this file is the stricter one.
 
 ## Before you write anything
 
-1. **Work from today's `main` of `gelenmedya/rustyfiles`.** Fixes land every day. In a fork, `origin`
+1. **Work from today's `main` of `kavathiya-ayush/shivam-dynamic-explorer`.** Fixes land every day. In a fork, `origin`
    is the fork, and its `main` is usually behind, so name the real repository:
-   `git fetch https://github.com/gelenmedya/rustyfiles main && git rebase FETCH_HEAD`.
+   `git fetch https://github.com/kavathiya-ayush/shivam-dynamic-explorer main && git rebase FETCH_HEAD`.
    Read the code as it is there, not the released version the issue was written against.
 2. **Check that the work is still open.** Read the whole issue, its last comments included, and search
    the open and recently merged pull requests for the same fix (`gh pr list --state all --search "<issue number or words>"`).
@@ -46,11 +46,11 @@ Short rules for a tool that writes code here (and for the person driving it). Th
 
 ```
 cargo test -p rf-app -p rf-win -p rf-core
-cargo run -p rf-app --bin rustyfiles -- C:\some\folder
+cargo run -p rf-app --bin dsexplorer -- C:\some\folder
 ```
 
 - **Try it in a copy with its own settings**, never on the user's real ones:
-  `RUSTYFILES_CONFIG_DIR=<empty folder>` and `RUSTYFILES_MULTI_INSTANCE=1`.
+  `DSEXPLORER_CONFIG_DIR=<empty folder>` and `DSEXPLORER_MULTI_INSTANCE=1`.
 - Do not end `explorer.exe`, change the shell in the registry, or do anything that asks for
   administrator rights as part of a test.
 - Add a test for logic that can break (parsing, sorting, file operations). Tests that measure speed

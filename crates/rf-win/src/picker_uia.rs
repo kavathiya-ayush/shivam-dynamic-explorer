@@ -1,5 +1,5 @@
 #![allow(non_upper_case_globals)]
-//! Windows UI Automation (UIA) provider for RustyFiles's Open / Save / Folder picker window.
+//! Windows UI Automation (UIA) provider for DSExplorer's Open / Save / Folder picker window.
 //!
 //! GPUI draws its controls on a single DirectComposition surface without Win32 child `HWND`s, so UIA-based screen readers and
 //! automation tools cannot otherwise inspect or drive the file name box or the Save / Open / Cancel buttons. Subclassing the picker

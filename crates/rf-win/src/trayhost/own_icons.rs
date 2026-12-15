@@ -50,7 +50,7 @@ pub const SECURITY_PROGRAM: &str = "SecurityHealthSystray.exe";
 /// Whether the owner is Windows Security's tray program: by its full path below the Windows directory, or by the file name when only
 /// that is known.
 ///
-/// WHY (the user, 2026-12-11, rustyfiles as the shell): the right island has a Windows Security button of its own, and Windows
+/// WHY (the user, 2026-12-11, dsexplorer as the shell): the right island has a Windows Security button of its own, and Windows
 /// Security's own icon was in the tray strip beside it. Unlike volume and network that icon is not Explorer's: it is added by its own
 /// program, with no GUID of the indicator family, so it is told by that program and nothing else (never its tip or its picture).
 pub fn is_security_program(owner: Owner<'_>, windows_dir: &str) -> bool {

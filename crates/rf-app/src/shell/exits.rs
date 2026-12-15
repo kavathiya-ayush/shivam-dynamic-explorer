@@ -38,7 +38,7 @@ pub enum Exit {
     AnotherHost,
     /// `stop` arrived on the pipe.
     StopMessage,
-    /// `restart` arrived on the pipe (`rustyfiles --shell-restart`): the host ends to be started again at once.
+    /// `restart` arrived on the pipe (`dsexplorer --shell-restart`): the host ends to be started again at once.
     RestartMessage,
     /// The settings file says the Dock's switch is off, and it was on while this host ran (`dock::host::switch_stops`).
     SwitchOff,

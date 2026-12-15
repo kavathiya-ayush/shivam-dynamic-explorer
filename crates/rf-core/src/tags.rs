@@ -157,7 +157,7 @@ impl TagStore {
     }
 
     /// Forgets `paths` and everything tagged under them: items that were deleted. The caller makes sure they are gone (a folder on
-    /// a drive that is only unplugged keeps its tags). Issue 1722: Home counted tagged items rustyfiles itself had deleted.
+    /// a drive that is only unplugged keeps its tags). Issue 1722: Home counted tagged items dsexplorer itself had deleted.
     pub fn forget(&mut self, paths: &[PathBuf]) {
         for p in paths {
             let k = key(p);

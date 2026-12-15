@@ -1,15 +1,15 @@
-//! "How rustyfiles runs": one choice at the top of Settings › General that sets the switches people kept asking about together
+//! "How dsexplorer runs": one choice at the top of Settings › General that sets the switches people kept asking about together
 //! (Discord and GitHub, December 2026: "the Windows key opens Windows' Start", "am I in shell mode?", "Win+E opens Explorer"). The
 //! switches stay where they are, for fine control; the card says "Custom" when they do not match a mode.
 //!
 //! The four modes are the four set-ups people really use:
 //! * beside Explorer: an app, nothing of Windows is changed;
-//! * instead of Explorer: folders and Win+E open in rustyfiles (default file manager, Explorer's folder windows caught), and it starts
+//! * instead of Explorer: folders and Win+E open in dsexplorer (default file manager, Explorer's folder windows caught), and it starts
 //!   with Windows and waits in the background so Win+E is caught at once;
 //! * instead of Explorer with the Dock: and the Dock, Start and desktop in place of Windows' taskbar, Explorer still underneath;
 //! * the Windows shell (experimental): Explorer does not start from the next sign-in.
 //!
-//! Left out on purpose: rustyfiles in other programs' Open / Save dialogs (it runs inside those programs and has its own risks,
+//! Left out on purpose: dsexplorer in other programs' Open / Save dialogs (it runs inside those programs and has its own risks,
 //! issue 1162), and the parts' own troubleshooting values. This file is the pure rules; the card is in `settings_view`.
 
 /// What is on now, as the card reads it.
@@ -58,12 +58,12 @@ pub struct Plan {
     pub start_with_windows: Option<bool>,
     pub dock: Option<bool>,
     pub shell: Option<bool>,
-    /// The Dock was to go off but stays on: this sign-in has rustyfiles as the shell, and without the Dock there would be no taskbar
+    /// The Dock was to go off but stays on: this sign-in has dsexplorer as the shell, and without the Dock there would be no taskbar
     /// at all until the next sign-in. The card says so.
     pub dock_kept_for_now: bool,
 }
 
-/// What choosing `to` changes, from what is on now. `running_as_shell`: this sign-in has no Explorer (rustyfiles is the shell now,
+/// What choosing `to` changes, from what is on now. `running_as_shell`: this sign-in has no Explorer (dsexplorer is the shell now,
 /// whatever the switch says for the next one).
 pub fn plan(to: Mode, now: &Facts, running_as_shell: bool) -> Plan {
     let mut p = Plan::default();

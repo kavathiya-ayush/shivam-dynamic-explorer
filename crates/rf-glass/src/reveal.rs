@@ -1,4 +1,4 @@
-//! Cross-process HyperGlass freeze-and-reveal handshake for Rustyfiles's own screen snip (`Win+Shift+S` / `--snip`) on Windows 10
+//! Cross-process HyperGlass freeze-and-reveal handshake for Dsexplorer's own screen snip (`Win+Shift+S` / `--snip`) on Windows 10
 //! (`CaptureMode::Affinity`).
 //!
 //! When `Windows.Graphics.Capture` `SetWindowExclusionList` is unavailable (Windows 10), HyperGlass uses DXGI Desktop Duplication with
@@ -21,9 +21,9 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::PCWSTR;
 
-const REVEAL_EVENT: &str = "Local\\rustyfiles.glass.reveal.v1";
-const REVEAL_DONE_EVENT: &str = "Local\\rustyfiles.glass.reveal.done.v1";
-const REVEAL_LOCK: &str = "Local\\rustyfiles.glass.reveal.lock.v1";
+const REVEAL_EVENT: &str = "Local\\dsexplorer.glass.reveal.v1";
+const REVEAL_DONE_EVENT: &str = "Local\\dsexplorer.glass.reveal.done.v1";
+const REVEAL_LOCK: &str = "Local\\dsexplorer.glass.reveal.lock.v1";
 const MAXIMUM_WAIT_OBJECTS: usize = 64;
 
 /// Safety cap for how long an engine stays revealed if the snip process crashes before dropping [`RevealGuard`].
@@ -34,7 +34,7 @@ fn wide_z(s: &str) -> Vec<u16> {
 }
 
 fn ack_event_name(pid: u32) -> Vec<u16> {
-    wide_z(&format!("Local\\rustyfiles.glass.revealed.v1.{pid}"))
+    wide_z(&format!("Local\\dsexplorer.glass.revealed.v1.{pid}"))
 }
 
 #[derive(Clone, Copy)]
@@ -241,7 +241,7 @@ fn close_handles(handles: Vec<RawHandle>) {
     }
 }
 
-/// Temporarily freezes active `CaptureMode::Affinity` HyperGlass windows across Rustyfiles processes and lifts
+/// Temporarily freezes active `CaptureMode::Affinity` HyperGlass windows across Dsexplorer processes and lifts
 /// `WDA_EXCLUDEFROMCAPTURE` until the returned guard is dropped.
 ///
 /// Returns an immediate no-op guard on Windows 11 (`CaptureMode::Session`) or when no affinity glass windows exist.
@@ -346,9 +346,9 @@ mod tests {
         let pid = unsafe { GetCurrentProcessId() };
         let suffix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(1);
         (
-            wide_z(&format!("Local\\rustyfiles.glass.test.{tag}.reveal.{pid}.{suffix}")),
-            wide_z(&format!("Local\\rustyfiles.glass.test.{tag}.done.{pid}.{suffix}")),
-            wide_z(&format!("Local\\rustyfiles.glass.test.{tag}.ack.{pid}.{suffix}")),
+            wide_z(&format!("Local\\dsexplorer.glass.test.{tag}.reveal.{pid}.{suffix}")),
+            wide_z(&format!("Local\\dsexplorer.glass.test.{tag}.done.{pid}.{suffix}")),
+            wide_z(&format!("Local\\dsexplorer.glass.test.{tag}.ack.{pid}.{suffix}")),
         )
     }
 

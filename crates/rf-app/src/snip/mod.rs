@@ -5,8 +5,8 @@
 //! HOW TO START IT
 //! * Win+Shift+S, through the key layer (`shell/keylayer.rs`), only while Explorer is not the shell;
 //! * the "Ekran alıntısı" button of the dock's control centre;
-//! * `rustyfiles.exe --snip`: a process of its own that does only this and ends when it is over ([`run_standalone`]); it does not
-//!   forward to a running rustyfiles and needs neither the dock nor the key layer.
+//! * `dsexplorer.exe --snip`: a process of its own that does only this and ends when it is over ([`run_standalone`]); it does not
+//!   forward to a running dsexplorer and needs neither the dock nor the key layer.
 //!
 //! WHAT RUNS WHEN. Nothing exists until a snip is asked for: no thread, no hook, no window, no memory. A snip is: one thread takes the
 //! picture of every monitor (`BitBlt`, tens of milliseconds) and ends; the pictures live inside the textures the overlays draw (once:
@@ -58,7 +58,7 @@ use notice::NoticeView;
 use overlay::OverlayView;
 use toolbar::ToolbarView;
 
-/// `rustyfiles.exe --snip`.
+/// `dsexplorer.exe --snip`.
 pub const ARG: &str = "--snip";
 
 /// Whether the first command-line argument asks for the standalone snip.
@@ -401,7 +401,7 @@ pub fn cancel(cx: &mut App) {
 
 /// The typeface the snip's windows write in: the one chosen in Settings (as the file manager's windows do), else the component
 /// theme's. In the Dock's process that theme is the Dock's own (Segoe UI Variable), so the setting is read first (2026-12-15: "the
-/// snip does not have rustyfiles' chosen font").
+/// snip does not have dsexplorer' chosen font").
 pub(crate) fn ui_font(cx: &App) -> gpui::SharedString {
     cx.try_global::<Settings>()
         .and_then(|s| s.font.clone())
@@ -505,7 +505,7 @@ pub fn settings_cards(p: &crate::theme::Palette, s: &Settings) -> Vec<AnyElement
             p,
             L::Scissors,
             t!("Her alıntıyı Resimler içindeki Ekran Görüntüleri klasörüne kaydet"),
-            Some(t!("Kapalıyken alıntı yalnızca panoya kopyalanır; bildirimdeki Kaydet düğmesi onu elle kaydeder. Açıkken her alıntı ayrıca Ekran alıntısı YYYY-AA-GG SSddss.png adıyla kaydedilir. Ekran alıntısı Explorer çalışmıyorken Win+Shift+S ile (Windows tuşu anahtarı açıkken), Dock'un denetim merkezindeki düğmeyle ya da rustyfiles.exe --snip ile başlar.")),
+            Some(t!("Kapalıyken alıntı yalnızca panoya kopyalanır; bildirimdeki Kaydet düğmesi onu elle kaydeder. Açıkken her alıntı ayrıca Ekran alıntısı YYYY-AA-GG SSddss.png adıyla kaydedilir. Ekran alıntısı Explorer çalışmıyorken Win+Shift+S ile (Windows tuşu anahtarı açıkken), Dock'un denetim merkezindeki düğmeyle ya da DS Explorer.exe --snip ile başlar.")),
             crate::settings_view::sw("snip-autosave", p, s.snip_autosave, |s, v| s.snip_autosave = v),
         ),
         crate::settings_view::card(

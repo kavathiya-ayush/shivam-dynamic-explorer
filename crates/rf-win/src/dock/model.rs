@@ -93,7 +93,7 @@ impl Place {
         }
     }
 
-    /// The argument rustyfiles opens the place with (the same strings its command line takes): the Recycle Bin's shell name, the
+    /// The argument dsexplorer opens the place with (the same strings its command line takes): the Recycle Bin's shell name, the
     /// Downloads folder's path.
     pub fn open_argument(self) -> String {
         match self {

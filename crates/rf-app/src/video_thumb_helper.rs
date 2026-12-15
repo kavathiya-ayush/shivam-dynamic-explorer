@@ -1,4 +1,4 @@
-//! The helper process of the video thumbnails: `rustyfiles.exe --thumb-helper` (the file manager's side and the protocol are in
+//! The helper process of the video thumbnails: `dsexplorer.exe --thumb-helper` (the file manager's side and the protocol are in
 //! `video_thumb`). It decodes a video's first picture on the graphics card and answers with the thumbnail's pixels.
 //!
 //! WHY ITS OWN PROCESS. The release profile aborts on a panic, and a graphics driver can crash outright: whichever of them happens
@@ -116,11 +116,11 @@ fn make(converters: &mut HashMap<usize, Converter>, path: &Path, size: u32) -> O
     Some(Bgra { width: w, height: h, data })
 }
 
-/// This process's CPU priority below normal (see `run`). Nothing happens when Windows refuses. `RUSTYFILES_VIDEO_PRIORITY` =
+/// This process's CPU priority below normal (see `run`). Nothing happens when Windows refuses. `DSEXPLORER_VIDEO_PRIORITY` =
 /// `normal` or `background` (Windows' background mode) instead, for measuring the choice.
 fn lower_priority() {
     use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess, PROCESS_MODE_BACKGROUND_BEGIN, SetPriorityClass};
-    let how = std::env::var("RUSTYFILES_VIDEO_PRIORITY").unwrap_or_default();
+    let how = std::env::var("DSEXPLORER_VIDEO_PRIORITY").unwrap_or_default();
     unsafe {
         let _ = match how.trim() {
             "normal" => return,
@@ -134,8 +134,8 @@ fn lower_priority() {
 fn low_gpu_priority(device: &windows::Win32::Graphics::Direct3D11::ID3D11Device) {
     use windows::Win32::Graphics::Dxgi::IDXGIDevice;
     use windows::core::Interface;
-    // (`RUSTYFILES_VIDEO_GPU=normal`: left as it is, for measuring the choice)
-    if std::env::var("RUSTYFILES_VIDEO_GPU").is_ok_and(|v| v.trim() == "normal") {
+    // (`DSEXPLORER_VIDEO_GPU=normal`: left as it is, for measuring the choice)
+    if std::env::var("DSEXPLORER_VIDEO_GPU").is_ok_and(|v| v.trim() == "normal") {
         return;
     }
     if let Ok(dxgi) = device.cast::<IDXGIDevice>() {

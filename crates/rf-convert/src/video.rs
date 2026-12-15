@@ -1,6 +1,6 @@
 //! The video family of the converter: which files are videos, what they can become, and the pure numbers of the work (bitrates, sizes,
 //! the GIF's frame plan, the command line of the helper process that does the work). The work itself is Windows' Media Foundation, in
-//! `rf_win::convert_video`, run in a helper process of its own (`rustyfiles.exe --convert-video-helper`) so that a driver or a decoder
+//! `rf_win::convert_video`, run in a helper process of its own (`dsexplorer.exe --convert-video-helper`) so that a driver or a decoder
 //! that crashes cannot take the file manager down.
 
 use std::path::{Path, PathBuf};

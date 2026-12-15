@@ -1,6 +1,6 @@
 //! The one switch for the jobs that need administrator rights (Settings › Advanced, off by default). On: Windows asks once and the
 //! helper (`rf_elevate`) is set up; the features that need the rights ask the helper from then on, without a prompt. Off: everything
-//! is removed and rustyfiles never asks for the rights. Design and the reasons: notes/design/2026-12-05-yonetici-anahtari.md.
+//! is removed and dsexplorer never asks for the rights. Design and the reasons: notes/design/2026-12-05-yonetici-anahtari.md.
 //!
 //! The switch shows what is true (the helper's task is there), not a setting: a task removed from outside reads as off.
 
@@ -31,7 +31,7 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 
 /// The helper set up for this user is older than this build's: the window's notice strip asks to update it (`notices`).
 ///
-/// WHY: the helper is a copy in Program Files that a scheduled task runs; an update of rustyfiles does not touch it. A helper with a
+/// WHY: the helper is a copy in Program Files that a scheduled task runs; an update of dsexplorer does not touch it. A helper with a
 /// fault fixed in a newer build (version 4: a shortcut's command changed without asking, a file table sent whole to any program of
 /// the user, reported privately) stays registered and answers any program of the user until it is set up again, which takes
 /// Windows' prompt. So the app asks, once per start, and says so until it is done or the switch is turned off.

@@ -1,4 +1,4 @@
-//! `rustyfiles-elevated`: see the crate's comment. No window, no console: it is started by Windows' prompt (install, uninstall) or by
+//! `dsexplorer-elevated`: see the crate's comment. No window, no console: it is started by Windows' prompt (install, uninstall) or by
 //! the scheduled task (serve).
 #![windows_subsystem = "windows"]
 

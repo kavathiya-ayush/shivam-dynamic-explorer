@@ -1,6 +1,6 @@
 //! Pointer motion blur: fading copies of the pointer's own picture along its recent path while the mouse moves fast, on every screen
 //! and over every program (the design: notes/design/2026-12-13-imlec-bulanikligi.md). It runs in a helper process of its own,
-//! `rustyfiles.exe --cursor-blur`, which rf-app's `cursor_blur` starts, feeds and watches: a crash or a hang here takes only the effect
+//! `dsexplorer.exe --cursor-blur`, which rf-app's `cursor_blur` starts, feeds and watches: a crash or a hang here takes only the effect
 //! away, never the Dock or a file window.
 //!
 //! WHAT IT NEVER DOES. It never touches the real pointer (no SetSystemCursor, no hiding it, no scheme change: the user asked that the
@@ -18,7 +18,7 @@
 //!
 //! The pure parts (settings line, speed threshold, trail, layout, blending) are at the top and tested; the Win32 parts below them.
 
-/// The helper's argument: `rustyfiles.exe --cursor-blur`.
+/// The helper's argument: `dsexplorer.exe --cursor-blur`.
 pub const ARG: &str = "--cursor-blur";
 
 /// At most this many copies a frame, however long the trail (the cost ceiling of one frame).
@@ -675,13 +675,13 @@ mod win {
     //
     // While the mouse is very fast the system's pointers are swapped for an invisible one, and put back (Windows' own scheme reloaded)
     // as soon as it slows or stops. A pointer left invisible would be the worst thing this effect could do, so the swap is guarded three
-    // ways: a marker file says it is in place (a later start of the helper, or rustyfiles when the helper ends however it ends, puts the
+    // ways: a marker file says it is in place (a later start of the helper, or dsexplorer when the helper ends however it ends, puts the
     // pointers back if it finds one); every way out of the helper puts them back; and nothing is swapped before the blur has the current
     // shape's picture (from the invisible one it could not be taken).
 
     /// The marker of a swap in place: in the user's temp folder, so it is per user and needs no settings.
     fn marker() -> std::path::PathBuf {
-        std::env::temp_dir().join("rustyfiles-cursor-blur-hidden")
+        std::env::temp_dir().join("dsexplorer-cursor-blur-hidden")
     }
 
     /// Windows' pointers as the user's scheme has them (a reload of the scheme, which takes ~20 ms).
@@ -692,7 +692,7 @@ mod win {
     }
 
     /// Puts the user's pointers back if a swap was left in place (the helper was killed or crashed while hiding). Called when the
-    /// helper starts and by rustyfiles each time a helper ends. Leaves the scheme alone otherwise: a reload would also undo pointers
+    /// helper starts and by dsexplorer each time a helper ends. Leaves the scheme alone otherwise: a reload would also undo pointers
     /// another program swapped in.
     pub fn restore_if_hidden() {
         if marker().exists() {
@@ -839,7 +839,7 @@ mod win {
         fn new() -> Option<Helper> {
             unsafe {
                 let hinst = GetModuleHandleW(None).ok()?;
-                let class = w!("rustyfiles.CursorBlur");
+                let class = w!("dsexplorer.CursorBlur");
                 let wc = WNDCLASSEXW {
                     cbSize: size_of::<WNDCLASSEXW>() as u32,
                     lpfnWndProc: Some(window_proc),

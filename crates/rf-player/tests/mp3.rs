@@ -1,4 +1,4 @@
-//! Our MP3 encoder (`rf_convert::mp3`) heard back as rustyfiles plays it: its files decoded by the player's engine.
+//! Our MP3 encoder (`rf_convert::mp3`) heard back as dsexplorer plays it: its files decoded by the player's engine.
 
 use std::path::{Path, PathBuf};
 

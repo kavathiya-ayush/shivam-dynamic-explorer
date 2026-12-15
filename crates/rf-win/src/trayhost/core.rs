@@ -47,7 +47,7 @@ pub struct CoreConfig {
     /// to Explorer like everything else, and with no Explorer every program is told the call failed (issue 1424). shell32's own
     /// reading is [`RectPacking::OriginSize`] (see `tray_wire::rect`).
     pub rect_packing: Option<RectPacking>,
-    /// For a comparison run only (`RUSTYFILES_TRAY_ANSWER_AS_EXPLORER=1`): pass Explorer's NO to a first add back to the program,
+    /// For a comparison run only (`DSEXPLORER_TRAY_ANSWER_AS_EXPLORER=1`): pass Explorer's NO to a first add back to the program,
     /// as the host did until 0.8.0. See `on_copydata` for why the host answers yes; the counter `set_versions` of two runs, one
     /// with this and one without, shows how many running programs set their icon's version only after an add that worked.
     pub answer_first_add_as_explorer: bool,

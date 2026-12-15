@@ -13,7 +13,7 @@ pub fn ask(q: Question, view: WeakEntity<FolderView>, window: &mut Window, cx: &
             // (OpenSSH's own question, in the app's words: the fingerprint is what the user can check with the server's owner)
             let msg = format!(
                 "{}\n\n{algorithm}\n{fingerprint}\n\n{}",
-                t!("rustyfiles has not connected to {server} before and cannot tell that it is the server it claims to be. Its key:")
+                t!("DS Explorer has not connected to {server} before and cannot tell that it is the server it claims to be. Its key:")
                     .replace("{server}", &target),
                 t!("Trust it only if this is the server's fingerprint. Trusted, it is added to known_hosts, as ssh does."),
             );

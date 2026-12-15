@@ -1,4 +1,4 @@
-//! `rustyfiles convert <files...> --to <format> [--quality 1-100] [--max <px>] [--metadata remove|keep|nolocation] [--first-frame]`: the converter from a terminal or a script (step 1d of
+//! `dsexplorer convert <files...> --to <format> [--quality 1-100] [--max <px>] [--metadata remove|keep|nolocation] [--first-frame]`: the converter from a terminal or a script (step 1d of
 //! the converter's plan). The same work as the right-click menu's Convert (`rf_win::convert::pictures`): the new files go next to the
 //! originals and never replace a file. No window, no settings: it prints one line a file ("source -> new" or "source: why") where the
 //! caller reads (`state_api::write_out`), and exits 0 when every file was converted, 1 when some were not, 2 for a command it cannot
@@ -49,7 +49,7 @@ pub struct Job {
     pub dpi: u32,
 }
 
-const USAGE: &str = "usage: rustyfiles convert <files...> --to <png|jpg|webp|avif|jxl|bmp|tif|gif|ico|qoi|md|html|txt|csv|tsv|xlsx|ods|json|mp3|m4a|flac|wav|mp4|hevc|av1|pdf|docx> [--quality 1-100] [--max <pixels>] [--metadata remove|keep|nolocation] [--first-frame] [--semicolon] [--compact] [--separate] [--dpi <n>]
+const USAGE: &str = "usage: dsexplorer convert <files...> --to <png|jpg|webp|avif|jxl|bmp|tif|gif|ico|qoi|md|html|txt|csv|tsv|xlsx|ods|json|mp3|m4a|flac|wav|mp4|hevc|av1|pdf|docx> [--quality 1-100] [--max <pixels>] [--metadata remove|keep|nolocation] [--first-frame] [--semicolon] [--compact] [--separate] [--dpi <n>]
    video: --to <mp4|hevc|av1|m4a|mp3|wav|gif|png|jpg> [--res <1080|720|480>] [--fps <1-30>] [--at <seconds>]
    audio: --to <mp3|m4a|flac|wav> [--bitrate <kbps>] [--rate <Hz>] [--channels 1|2] [--bits 16|24] [--no-tags]";
 
@@ -151,7 +151,7 @@ pub fn parse(args: &[String]) -> Result<Job, String> {
     Ok(Job { files, format, quality, max_side, table, metadata, first_frame_only, audio, video, separate, dpi })
 }
 
-/// Runs `rustyfiles convert …` (the words after `convert`). The exit code.
+/// Runs `dsexplorer convert …` (the words after `convert`). The exit code.
 pub fn run(args: &[String]) -> i32 {
     let job = match parse(args) {
         Ok(job) => job,

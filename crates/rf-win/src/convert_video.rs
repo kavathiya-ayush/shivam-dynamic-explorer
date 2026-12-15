@@ -2,7 +2,7 @@
 //! encoders when the PC has them) turns a video into MP4 (H.264, HEVC or AV1 with AAC), into its sound alone (M4A, MP3, WAV), into an
 //! animated GIF or into one picture. Nothing outside Windows is used.
 //!
-//! WHERE IT RUNS. [`run`] is called by the helper process (`rustyfiles.exe --convert-video-helper`, see rf-app `convert_video`): a
+//! WHERE IT RUNS. [`run`] is called by the helper process (`dsexplorer.exe --convert-video-helper`, see rf-app `convert_video`): a
 //! driver or a decoder that crashes ends that process and the conversion fails, the file manager lives on. The file to write is
 //! made (empty) by the caller; this code only fills it, and never picks a name.
 //!

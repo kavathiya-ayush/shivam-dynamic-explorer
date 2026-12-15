@@ -1,4 +1,4 @@
-//! Right-to-left paragraphs, headings and lists of a Markdown text (Hebrew, Arabic, Persian), drawn by rustyfiles instead of
+//! Right-to-left paragraphs, headings and lists of a Markdown text (Hebrew, Arabic, Persian), drawn by dsexplorer instead of
 //! the toolkit's text view.
 //!
 //! WHY: the toolkit lays every paragraph out with a left-to-right base direction and left alignment, so a Hebrew sentence ended
@@ -1194,7 +1194,7 @@ pub fn click_opens(ev: &ClickEvent) -> bool {
 mod tests {
     #[test]
     fn only_web_and_mail_links_open_without_asking() {
-        for url in ["https://rustyfiles.com", "HTTP://x.y/a", "mailto:a@b.c", " https://x"] {
+        for url in ["https://shivam-dynamic.vercel.app", "HTTP://x.y/a", "mailto:a@b.c", " https://x"] {
             assert!(super::is_web_link(url), "{url}");
         }
         for url in ["C:\\Windows\\System32\\notepad.exe", "file:///C:/x.exe", "\\\\host\\share\\a", "ms-settings:", "steam://run/1", "javascript:x", "relative/readme.md", ""] {

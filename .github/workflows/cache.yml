@@ -8,16 +8,9 @@ name: Build cache
 # debug build), "release-x64" and "release-arm64". The workspace's own crates are never cached, so a cache only goes stale when
 # the dependencies or the toolchain change: Cargo.lock and the manifests on a push, a new stable Rust on the daily run. When
 # the cache for the current state already exists, a job ends after looking it up.
+# DS Explorer: by hand only (two full release builds on each push of a manifest and every night used up the free Actions minutes
+# of a private repository).
 on:
-  push:
-    branches: [main]
-    paths:
-      - Cargo.lock
-      - "**/Cargo.toml"
-      - .cargo/config.toml
-      - .github/workflows/cache.yml
-  schedule:
-    - cron: "37 2 * * *"
   workflow_dispatch:
 
 permissions:

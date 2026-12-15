@@ -52,7 +52,7 @@ fn classify(ext: &str) -> FileKind {
 }
 
 /// The places a rule may not watch or fill on a Mac: the system, the apps, the user's Library,
-/// the home folder itself, rustyfiles' own settings.
+/// the home folder itself, dsexplorer' own settings.
 fn protected() -> ProtectedPaths {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let mut program_files: Vec<PathBuf> =

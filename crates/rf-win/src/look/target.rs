@@ -130,10 +130,23 @@ pub fn explorer_place(hwnd: isize) -> Option<crate::explorer_catch::Caught> {
 pub enum ExplorerPlace {
     /// Its view is not there yet (or the shell could not be asked): ask again a little later.
     NotReady,
-    /// A place that is no file-system folder (This PC, Control Panel, a library's root): not for rustyfiles.
+    /// A place that is no file-system folder (This PC, Control Panel, a library's root): not for dsexplorer.
     Elsewhere,
     /// A file-system folder, and the item selected in it.
     Folder(crate::explorer_catch::Caught),
+}
+
+/// The shell name a caught Home or This PC window is reopened with (DS Explorer opens its Home for it, `Location::from_shell_name`).
+pub const HOME_SHELL_NAME: &str = "shell:MyComputerFolder";
+
+/// Whether a window's parsing name is File Explorer's Home (Windows 11; "Quick access" on Windows 10) or This PC.
+pub fn is_explorer_home(parsing: &str) -> bool {
+    const HOMES: [&str; 3] = [
+        "::{F874310E-B6B7-47DC-BC84-B9E6B38F5903}", // Home (Windows 11)
+        "::{679F85CB-0220-4080-B29B-5540CC05AAB6}", // Quick access (Windows 10)
+        "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", // This PC
+    ];
+    HOMES.iter().any(|h| parsing.trim().eq_ignore_ascii_case(h))
 }
 
 /// [`explorer_place`], telling "not ready" from "no folder of ours" (issue 781: a window hidden while it is read is shown again at
@@ -151,7 +164,17 @@ pub fn explorer_place_now(hwnd: isize) -> ExplorerPlace {
     };
     let Some((view, pidl)) = read() else { return ExplorerPlace::NotReady };
     let name = unsafe { SHGetNameFromIDList(pidl, SIGDN_FILESYSPATH) };
+    // no file-system path: File Explorer's Home (what Start search, the taskbar and Win+E without the setting open) and This PC
+    // are taken as DS Explorer's own Home; anything else (Control Panel, Network, a library's root) stays Explorer's
+    let parsing = name.is_err().then(|| unsafe { SHGetNameFromIDList(pidl, SIGDN_DESKTOPABSOLUTEPARSING) }).and_then(|r| r.ok()).map(|n| {
+        let s = unsafe { n.to_string() }.unwrap_or_default();
+        unsafe { CoTaskMemFree(Some(n.0 as *const _)) };
+        s
+    });
     unsafe { CoTaskMemFree(Some(pidl as *const _)) };
+    if let Some(p) = parsing.filter(|p| is_explorer_home(p)) {
+        return ExplorerPlace::Folder(crate::explorer_catch::Caught { folder: PathBuf::from(HOME_SHELL_NAME), selected: None });
+    }
     let Ok(name) = name else { return ExplorerPlace::Elsewhere };
     let folder = unsafe { name.to_string() }.ok();
     unsafe { CoTaskMemFree(Some(name.0 as *const _)) };
@@ -217,6 +240,19 @@ fn first_selected(view: &windows::Win32::UI::Shell::IShellView) -> Option<PathBu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explorer_home_and_this_pc_are_taken_and_other_shell_places_are_not() {
+        assert!(is_explorer_home("::{F874310E-B6B7-47DC-BC84-B9E6B38F5903}"));
+        assert!(is_explorer_home("::{f874310e-b6b7-47dc-bc84-b9e6b38f5903}"), "case does not matter");
+        assert!(is_explorer_home("::{679F85CB-0220-4080-B29B-5540CC05AAB6}"));
+        assert!(is_explorer_home("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"));
+        // Control Panel, Network and the Recycle Bin stay Explorer's
+        assert!(!is_explorer_home("::{26EE0668-A00A-44D7-9371-BEB064C98683}"));
+        assert!(!is_explorer_home("::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}"));
+        assert!(!is_explorer_home("::{645FF040-5081-101B-9F08-00AA002F954E}"));
+        assert!(!is_explorer_home(""));
+    }
 
     #[test]
     fn classify_windows() {

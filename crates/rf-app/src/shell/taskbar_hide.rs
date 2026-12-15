@@ -181,7 +181,7 @@ fn stale_check() {
     let Some(dir) = state_dir() else { return };
     let spawned = std::thread::Builder::new().name("taskbar-stale-check".into()).spawn(move || {
         // Explorer's auto-hide, turned on while the hide was wanted, goes back to the user's value (the hide was turned off while
-        // rustyfiles was not running)
+        // dsexplorer was not running)
         rf_win::taskbar_autohide::release(&dir);
         if !taskbar_hide::stale_record_present(&dir) {
             return;
@@ -208,7 +208,7 @@ fn start(cx: &mut App) {
     // monitor to maximised windows over the dock and set the work area a second time when the band arrives.
     let band = current_band();
     // Explorer's own auto-hide too (`rf_win::taskbar_autohide`; a message to Explorer, so off the interface thread). Two reasons: at
-    // the next sign-in the taskbar is out of sight before rustyfiles has started, and a taskbar that hides itself reserves no strip,
+    // the next sign-in the taskbar is out of sight before dsexplorer has started, and a taskbar that hides itself reserves no strip,
     // so the dock's bands can be what Explorer itself keeps (`rf_shellguard::tbctl`, `explorer_keeps_bands`): the work areas are then
     // Explorer's own arithmetic and nothing of ours can be taken back.
     // With `shell_taskbar_fully_hidden` the auto-hide is left alone (the taskbar then never slides up at the screen's edge); the
@@ -357,7 +357,7 @@ mod tests {
         let code: String = text.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
         let before_tests = &code[..code.find("#[cfg(test)]").unwrap()];
         assert!(!before_tests.contains("env::var"), "the switch is the switch: no variable decides the work area any more");
-        assert!(!before_tests.contains("RUSTYFILES_TASKBAR_WORKAREA"));
+        assert!(!before_tests.contains("DSEXPLORER_TASKBAR_WORKAREA"));
     }
 
     #[test]

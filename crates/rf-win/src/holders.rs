@@ -1,4 +1,4 @@
-//! Which files rustyfiles' own processes hold open on a drive: written to the log when an eject fails, so that a report of "the
+//! Which files dsexplorer' own processes hold open on a drive: written to the log when an eject fails, so that a report of "the
 //! drive is in use" names what held it.
 //!
 //! WHY (issue 622: a USB disk that could not be ejected, through three versions). Each fix so far closed a handle that was found by
@@ -48,15 +48,15 @@ struct Entry {
     reserved: u32,
 }
 
-/// The programs that are rustyfiles' own (their image names, lower case).
-const OURS: [&str; 4] = ["rustyfiles.exe", "directlook.exe", "rustyfiles-shellguard.exe", "hyperdownload.exe"];
+/// The programs that are dsexplorer' own (their image names, lower case).
+const OURS: [&str; 4] = ["dsexplorer.exe", "directlook.exe", "dsexplorer-shellguard.exe", "hyperdownload.exe"];
 
 /// Access masks seen only on pipes and on handles that give nothing (duplicating some of them can wait on the other end).
 fn skipped(access: u32) -> bool {
     matches!(access, 0x0012_019f | 0x001a_019f | 0x0012_0189 | 0x0010_0000)
 }
 
-/// The lines for the log: what each of rustyfiles' processes holds open on drive `letter`. Empty when nothing is held by us.
+/// The lines for the log: what each of dsexplorer' processes holds open on drive `letter`. Empty when nothing is held by us.
 pub fn own_handles_on(letter: char) -> Vec<String> {
     let prefix = format!(r"\\?\{}:", letter.to_ascii_uppercase());
     handles_of(&processes(true), &prefix, volume_device(letter).as_deref()).0

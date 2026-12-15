@@ -177,7 +177,7 @@ fn apply_desktop_virtual(kind: rf_core::desktop::virtuals::VirtualKind, name: St
     };
     let pin = OwnPin {
         name,
-        aumid: Some(format!("rustyfiles:virtual:{}", parsing.to_lowercase())),
+        aumid: Some(format!("dsexplorer:virtual:{}", parsing.to_lowercase())),
         exe: None,
         launch,
         icon: IconRec::Shell { name: parsing },
@@ -191,7 +191,7 @@ fn apply_desktop_path(path: &std::path::Path, is_dir: bool, name: String) -> Res
         let exe = std::env::current_exe().map_err(|e| ownpins::ChangeError::Disk(e.to_string()))?;
         let pin = OwnPin {
             name,
-            aumid: Some(format!("rustyfiles:folder:{}", path.to_string_lossy().to_lowercase())),
+            aumid: Some(format!("dsexplorer:folder:{}", path.to_string_lossy().to_lowercase())),
             exe: None,
             launch: LaunchRec::Exe { path: exe, args: format!("\"{}\"", path.display()) },
             icon: IconRec::File { path: path.to_path_buf() },

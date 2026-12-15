@@ -1,4 +1,4 @@
-//! Linux platform layer for rustyfiles.
+//! Linux platform layer for dsexplorer.
 //!
 //! This crate is compiled as an empty stub on non-Linux targets so that
 //! `cargo test --workspace` on Windows and macOS pays zero cost and pulls no
@@ -41,7 +41,7 @@ pub fn explorer_age_ms() -> Option<u64> {
     None
 }
 
-/// Milliseconds since process start (used by `RUSTYFILES_TRACE_START`).
+/// Milliseconds since process start (used by `DSEXPLORER_TRACE_START`).
 pub fn process_age_ms() -> u64 {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64
@@ -105,13 +105,13 @@ mod tests {
 
     #[test]
     fn default_fm_off_removes_only_our_name() {
-        let ours = "[Default Applications]\ninode/directory=com.rustyfiles.linux.desktop\ntext/plain=nvim.desktop\n";
+        let ours = "[Default Applications]\ninode/directory=com.dsexplorer.linux.desktop\ntext/plain=nvim.desktop\n";
         assert_eq!(default_fm::without_us(ours), "[Default Applications]\ntext/plain=nvim.desktop\n");
-        let shared = "[Default Applications]\ninode/directory=com.rustyfiles.linux.desktop;thunar.desktop;\n";
+        let shared = "[Default Applications]\ninode/directory=com.dsexplorer.linux.desktop;thunar.desktop;\n";
         assert_eq!(default_fm::without_us(shared), "[Default Applications]\ninode/directory=thunar.desktop;\n");
         let other = "[Default Applications]\ninode/directory=thunar.desktop\n";
         assert_eq!(default_fm::without_us(other), other);
-        let entry = default_fm::entry_text("/usr/bin/rustyfiles");
-        assert!(entry.contains("MimeType=inode/directory;") && entry.contains("Exec=\"/usr/bin/rustyfiles\" %U"));
+        let entry = default_fm::entry_text("/usr/bin/dsexplorer");
+        assert!(entry.contains("MimeType=inode/directory;") && entry.contains("Exec=\"/usr/bin/dsexplorer\" %U"));
     }
 }

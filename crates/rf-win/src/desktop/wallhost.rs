@@ -2,7 +2,7 @@
 //! (Wallpaper Engine, Lively Wallpaper, Sucrose, Rainmeter) the `Progman` / `WorkerW` window
 //! hierarchy they expect when Explorer is not running, without calling `SetShellWindow`.
 //!
-//! WHY NOT `SetShellWindow`: rustyfiles' shell mode detection (`shellhost::mode`), `rf-shellguard`,
+//! WHY NOT `SetShellWindow`: dsexplorer' shell mode detection (`shellhost::mode`), `rf-shellguard`,
 //! and Explorer recovery rely on `GetShellWindow()` staying null while no Explorer shell owns it.
 //! Wallpaper apps discover the desktop layer through `FindWindowW("Progman", ...)` and the
 //! `0x052C` ("spawn WorkerW") message rather than `GetShellWindow()`.
@@ -403,7 +403,7 @@ fn scan_other_progmans() -> ProgmanScan {
 /// Brings the shell-mode wallpaper host in line with `enabled` and the current shell state.
 /// Returns `true` when the host started or stopped during this call.
 pub fn sync(enabled: bool) -> bool {
-    // Use shellhost::appcmd::shell_now() rather than raw GetShellWindow(): in RustyFiles shell mode
+    // Use shellhost::appcmd::shell_now() rather than raw GetShellWindow(): in DSExplorer shell mode
     // rf-shellguard starts ShellAppRuntime.exe (issue #771), which owns GetShellWindow() without
     // being a desktop shell or providing Progman/WorkerW.
     let has_shell = crate::shellhost::appcmd::shell_now() != crate::shellhost::appcmd::Shell::Nobody;

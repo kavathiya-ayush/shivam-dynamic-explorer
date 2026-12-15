@@ -1,5 +1,5 @@
 //! Seer (1218.io) as the Space previewer instead of DirectLook: Settings › DirectLook › "Space opens Seer".
-//! Seer watches Explorer's windows by itself, so rustyfiles hands it the focused file over Seer's
+//! Seer watches Explorer's windows by itself, so dsexplorer hands it the focused file over Seer's
 //! `WM_COPYDATA` IPC (`SeerWindowClass`, commands `5000` invoke/toggle and `5004` visibility query, per
 //! `ccseer/Seer-sdk`).
 //!

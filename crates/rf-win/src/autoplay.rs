@@ -1,5 +1,5 @@
 //! What Windows' AutoPlay setting asks for when a removable drive comes, read for the times no Explorer is there to do it (issue 1285:
-//! "AutoPlay" did nothing with rustyfiles as the Windows shell). Explorer shows the AutoPlay prompt and runs the chosen handler; its
+//! "AutoPlay" did nothing with dsexplorer as the Windows shell). Explorer shows the AutoPlay prompt and runs the chosen handler; its
 //! prompt is a notification of the shell that does not come without it. So the user's own choice is read and followed where it can
 //! be: nothing when AutoPlay is off or "Take no action" is chosen, otherwise the drive is opened (the choice most AutoPlay prompts
 //! end with; a third-party handler cannot be started faithfully from here).
