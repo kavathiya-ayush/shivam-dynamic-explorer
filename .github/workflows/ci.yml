@@ -3,12 +3,20 @@ name: CI
 # Not on every push to main: the work goes straight to main in many small commits a day, the whole workspace's tests are run on the
 # developer's PC before a push, and a run for each commit only sent mail. It runs for pull requests (contributors' changes) and
 # by hand (Actions > CI > Run workflow).
+# DS Explorer: a run by hand builds only the x64 programs (about 10-15 minutes once the cache exists); tick "full" for the
+# tests and the ARM64 build too. Runs on main save their compiled dependencies, so the next run does not compile them again.
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Also run the tests and the ARM64 build
+        type: boolean
+        default: false
 
 jobs:
   test:
+    if: github.event_name == 'pull_request' || inputs.full
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,8 +24,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: test
-          # (only read: the caches are made on main by cache.yml, which a pull request or a tag can restore from)
-          save-if: false
+          # (saved by runs on main, which a pull request or a tag can restore from)
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Test
         run: cargo test --workspace
 
@@ -37,7 +45,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           shared-key: release-x64
-          save-if: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Release build
         run: cargo build --release -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
       - name: Gather the programs
@@ -54,6 +62,7 @@ jobs:
           if-no-files-found: error
 
   build-arm64:
+    if: github.event_name == 'pull_request' || inputs.full
     # Windows on ARM: cross-compiled on the x64 runner, so it is built but not tested (the tests above cover the shared code).
     # ring needs clang for this target; the runner image has LLVM on its PATH.
     runs-on: windows-latest
@@ -65,7 +74,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release-arm64
-          save-if: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Release build (ARM64)
         run: cargo build --release --locked --target aarch64-pc-windows-msvc -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
       - uses: actions/upload-artifact@v4
