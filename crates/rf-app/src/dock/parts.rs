@@ -191,7 +191,7 @@ pub fn keyboard_warning() -> &'static str {
 
 /// The warning about the taskbar, under the switch.
 pub fn taskbar_warning() -> &'static str {
-    t!("Windows'un hiçbir görev çubuğu ayarı değiştirilmez. Görev çubuğu, Dock durunca geri gelir. Dock beklenmedik biçimde ölürse küçük bir yardımcı program (DS Explorer-shellguard.exe) onu bir iki saniye içinde geri getirir; yardımcı çalışmıyorsa görev çubuğu hiç gizlenmez.")
+    t!("Windows'un hiçbir görev çubuğu ayarı değiştirilmez. Görev çubuğu, Dock durunca geri gelir. Dock beklenmedik biçimde ölürse küçük bir yardımcı program (dsexplorer-shellguard.exe) onu bir iki saniye içinde geri getirir; yardımcı çalışmıyorsa görev çubuğu hiç gizlenmez.")
 }
 
 /// The line on the Masaüstü page: the desktop has no switch of its own.
@@ -242,9 +242,9 @@ impl Why {
     /// The one honest line for a part that could not start. It always says the rest keep running.
     pub fn line(self, part: Part) -> String {
         let what = match (self, part) {
-            (Why::GuardMissing, _) => t!("Görev çubuğu gizlenemedi: DS Explorer-shellguard.exe program dosyasının yanında bulunamadı."),
-            (Why::GuardNotConfirmed, _) => t!("Görev çubuğu gizlenemedi: yardımcı program (DS Explorer-shellguard.exe) çalıştığını bildirmedi."),
-            (Why::GuardLost, _) => t!("Görev çubuğu geri getirildi: yardımcı program (DS Explorer-shellguard.exe) durdu."),
+            (Why::GuardMissing, _) => t!("Görev çubuğu gizlenemedi: dsexplorer-shellguard.exe program dosyasının yanında bulunamadı."),
+            (Why::GuardNotConfirmed, _) => t!("Görev çubuğu gizlenemedi: yardımcı program (dsexplorer-shellguard.exe) çalıştığını bildirmedi."),
+            (Why::GuardLost, _) => t!("Görev çubuğu geri getirildi: yardımcı program (dsexplorer-shellguard.exe) durdu."),
             (Why::RecordNotSaved, _) => t!("Görev çubuğu gizlenemedi: geri getirme kaydı yazılamadığı için hiçbir şey gizlenmez."),
             (Why::HookRefused, _) => t!("Windows tuşu ve Alt+Tab çalışmıyor: Windows klavye kancasını vermedi."),
             (Why::NotStarted, Part::Desktop) => t!("Masaüstü başlatılamadı."),
@@ -526,7 +526,7 @@ mod tests {
     fn the_warnings_of_the_risky_parts_are_kept() {
         while_turkish(|| {
             assert!(keyboard_warning().contains("başka hiçbir tuşu saklamaz, kaydetmez ya da başka yere göndermez"));
-            assert!(keyboard_warning().contains("dsexplorer durursa ya da takılırsa Windows eski davranışına döner"));
+            assert!(keyboard_warning().contains("DS Explorer durursa ya da takılırsa Windows eski davranışına döner"));
             assert!(taskbar_warning().contains("Dock durunca geri gelir"));
             assert!(taskbar_warning().contains("dsexplorer-shellguard.exe"));
             assert!(taskbar_warning().contains("yardımcı çalışmıyorsa görev çubuğu hiç gizlenmez"));

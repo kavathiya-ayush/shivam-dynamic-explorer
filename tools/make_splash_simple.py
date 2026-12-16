@@ -73,7 +73,8 @@ def sweep(t):
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     pts = [(x, H * 0.72 - 120 * math.sin((x / W) * math.pi * 1.1) + 30 * math.sin(x / 90)) for x in range(-20, W + 21, 8)]
-    head = -0.15 + 1.3 * t
+    # starts on screen so that no two frames are the same: libwebp merges equal frames into one long one
+    head = 0.02 + 1.2 * t
     for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
         u = x0 / W
         a = max(0.0, 1 - abs(u - head) / 0.35) if u <= head + 0.02 else 0.0
@@ -91,7 +92,7 @@ def main():
         t = i / (FRAMES - 1)
         f = bg.copy()
         f = Image.alpha_composite(f, sweep(t))
-        k = ease((t - 0.05) / 0.45)
+        k = ease(0.02 + t / 0.45)
         m = mark.copy()
         alpha = m.getchannel("A").point(lambda v, k=k: int(v * k))
         m.putalpha(alpha)

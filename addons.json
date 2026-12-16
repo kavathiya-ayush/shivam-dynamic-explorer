@@ -5,7 +5,7 @@
       "name": "HyperDownload",
       "version": "0.2.1",
       "license": "MIT",
-      "by": "rustyfiles",
+      "by": "dsexplorer",
       "source": "https://github.com/gelenmedya/hyperdownload",
       "files": {
         "x64": {
@@ -41,7 +41,7 @@
       "name": "HyperTask",
       "version": "0.1.1",
       "license": "MIT",
-      "by": "rustyfiles",
+      "by": "dsexplorer",
       "source": "https://github.com/gelenmedya/hypertask",
       "files": {
         "x64": {
@@ -62,7 +62,7 @@
       "name": "inalterm",
       "version": "0.1.3",
       "license": "MIT",
-      "by": "rustyfiles",
+      "by": "dsexplorer",
       "source": "https://github.com/gelenmedya/inalterm",
       "experimental": true,
       "files": {

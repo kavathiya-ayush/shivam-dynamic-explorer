@@ -725,7 +725,7 @@ mod tests {
             file(r"C:\Other\picker.rs"),
             dir(r"C:\AI\dsexplorer\outputs", Origin::Indexed),
         ];
-        let (_, rows) = merge_rows(JumpMode::PickerOpen, None, "rusty picker", &[], &indexed);
+        let (_, rows) = merge_rows(JumpMode::PickerOpen, None, "dsexp picker", &[], &indexed);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].path, PathBuf::from(r"C:\AI\dsexplorer\crates\rf-app\src\picker.rs"));
     }
