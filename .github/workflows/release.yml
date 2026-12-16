@@ -84,7 +84,8 @@ jobs:
       # either the release is built unsigned, as before. Every signing request waits for the maintainer's approval in SignPath (the
       # Foundation's rule for release signing): a release stops at each "Sign" step until it is approved there.
       SIGNPATH_API_TOKEN: ${{ vars.SIGNPATH_POLICY != '' && secrets.SIGNPATH_API_TOKEN || '' }}
-      SIGNPATH_ORGANIZATION_ID: 20e56ca1-e084-442d-95a5-748dbdfdc22c
+      # DS Explorer: the SignPath organization of your own account goes here when signing is set up (the one before was upstream's)
+      SIGNPATH_ORGANIZATION_ID: ''
       SIGNPATH_PROJECT: dsexplorer
       SIGNPATH_POLICY: ${{ vars.SIGNPATH_POLICY }}
     steps:
@@ -238,7 +239,7 @@ jobs:
           }
       - name: Publish
         if: steps.v.outputs.pre != 'true'
-        run: vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --publish --releaseName "dsexplorer ${{ steps.v.outputs.version }}" --tag ${{ github.ref_name }}
+        run: vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --publish --releaseName "DS Explorer ${{ steps.v.outputs.version }}" --tag ${{ github.ref_name }}
       - name: Publish (beta)
         if: steps.v.outputs.pre == 'true'
         shell: pwsh
@@ -247,14 +248,14 @@ jobs:
         # Uploaded as a DRAFT, then made public and marked pre-release in ONE call: there is no moment at which a beta is a public
         # ordinary release that an installed copy could take.
         run: |
-          vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --pre --releaseName "dsexplorer ${{ steps.v.outputs.version }}" --tag ${{ github.ref_name }}
+          vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --pre --releaseName "DS Explorer ${{ steps.v.outputs.version }}" --tag ${{ github.ref_name }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           gh release edit ${{ github.ref_name }} --repo ${{ github.repository }} --draft=false --prerelease
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish (ARM64)
         # Added to the release the x64 upload made, once it is public (a beta is a pre-release by then, so it never shows as an
         # ordinary release here either)
-        run: vpk upload github -c win-arm64 -o Releases-arm64 --merge --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} ${{ steps.v.outputs.pre == 'true' && '--pre' || '--publish' }} --releaseName "dsexplorer ${{ steps.v.outputs.version }}" --tag ${{ github.ref_name }}
+        run: vpk upload github -c win-arm64 -o Releases-arm64 --merge --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} ${{ steps.v.outputs.pre == 'true' && '--pre' || '--publish' }} --releaseName "DS Explorer ${{ steps.v.outputs.version }}" --tag ${{ github.ref_name }}
 
   winget:
     # Each release (never a beta) goes to winget too: the action opens the update pull request in microsoft/winget-pkgs from the
