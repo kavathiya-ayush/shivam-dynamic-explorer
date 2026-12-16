@@ -201,7 +201,9 @@ def main():
     big, sd = make_set(src_root, a.big_mb, a.small)
     files = sorted(os.path.join(sd, f) for f in os.listdir(sd))
     small_mb = sum(os.path.getsize(f) for f in files) / 2**20
-    shutil.rmtree(dst_root, ignore_errors=True)
+    # (only ever its own folder: one already there, whatever it holds, stops the run instead of being replaced)
+    if os.path.exists(dst_root):
+        sys.exit(f"{dst_root} already exists: move or rename it first; nothing was touched")
     os.makedirs(dst_root)
     print(f"source {src_root}  destination {dst_root}")
     print(f"big file {a.big_mb} MB; {len(files)} small files, {small_mb:.0f} MB; best of {a.rounds}; times include the flush to the drive")
