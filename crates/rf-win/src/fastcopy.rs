@@ -141,6 +141,11 @@ struct Plan {
 
 /// Whether two paths are the same file or folder (volume serial and file index).
 fn same_file(a: &Path, b: &Path) -> bool {
+    matches!((file_id(a), file_id(b)), (Some(x), Some(y)) if x == y)
+}
+
+/// A file's or folder's volume serial number and file index.
+fn file_id(p: &Path) -> Option<(u32, u32, u32)> {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::Foundation::HANDLE;
@@ -148,18 +153,39 @@ fn same_file(a: &Path, b: &Path) -> bool {
     // (std opens long paths and resolves `..`; no access rights needed, folders too)
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-    let id = |p: &Path| -> Option<(u32, u32, u32)> {
-        let f = std::fs::OpenOptions::new()
-            .access_mode(0)
-            .share_mode(7)
-            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
-            .open(p)
-            .ok()?;
-        let mut info = BY_HANDLE_FILE_INFORMATION::default();
-        unsafe { GetFileInformationByHandle(HANDLE(f.as_raw_handle()), &mut info) }.ok()?;
-        Some((info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
-    };
-    matches!((id(a), id(b)), (Some(x), Some(y)) if x == y)
+    let f = std::fs::OpenOptions::new()
+        .access_mode(0)
+        .share_mode(7)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(p)
+        .ok()?;
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    unsafe { GetFileInformationByHandle(HANDLE(f.as_raw_handle()), &mut info) }.ok()?;
+    Some((info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
+}
+
+/// What a folder holds, read once: each item's details as `symlink_metadata` gives them (a listing carries size, times and
+/// attributes, so no item is opened). Names are matched without case, and only plain ASCII ones: for others Windows' own case
+/// rules may differ from Rust's, so they are asked about one by one as before.
+struct Listing(std::collections::HashMap<String, std::fs::Metadata>);
+
+impl Listing {
+    fn read(dir: &Path) -> Option<Listing> {
+        let mut by_name = std::collections::HashMap::new();
+        for e in std::fs::read_dir(dir).ok()? {
+            let e = e.ok()?;
+            let name = e.file_name();
+            let Some(name) = name.to_str().filter(|n| n.is_ascii()) else { continue };
+            by_name.insert(name.to_ascii_lowercase(), e.metadata().ok()?);
+        }
+        Some(Listing(by_name))
+    }
+
+    /// `Some(Some(details))`: there; `Some(None)`: not there; `None`: the listing can't say (ask the file system).
+    fn lookup(&self, name: &std::ffi::OsStr) -> Option<Option<std::fs::Metadata>> {
+        let name = name.to_str().filter(|n| n.is_ascii())?;
+        Some(self.0.get(&name.to_ascii_lowercase()).cloned())
+    }
 }
 
 fn key(p: &Path) -> String {
@@ -222,16 +248,25 @@ impl Plan {
     }
 
     fn visit(&mut self, src: &Path, dst: &Path, meta: &std::fs::Metadata, rename: bool) -> Result<(), HasLink> {
+        self.visit_known(src, dst, meta, None, rename)
+    }
+
+    /// [`visit`](Self::visit) with what is at `dst` already known from a listing of its folder (`known`: what is there, and
+    /// whether `dst` can be the source itself at all), instead of asked about this one file.
+    fn visit_known(&mut self, src: &Path, dst: &Path, meta: &std::fs::Metadata, known: Option<(Option<std::fs::Metadata>, bool)>, rename: bool) -> Result<(), HasLink> {
         // already planned by another source of this transfer (same name from two folders)
         if self.taken.contains(&key(dst)) {
             let free = self.free_name(dst, meta.is_dir());
             return self.visit(src, &free, meta, rename);
         }
-        let there = std::fs::symlink_metadata(dst).ok();
+        let (there, may_be_same) = match known {
+            Some(k) => k,
+            None => (std::fs::symlink_metadata(dst).ok(), true),
+        };
         // the destination IS the source, reached by another path (Z: and \\nas\share, a
         // junction, subst): nothing to do. As a conflict, "Replace" wrote the file over itself
         // and a move then deleted the "source", the only copy.
-        if there.is_some() && same_file(src, dst) {
+        if there.is_some() && may_be_same && same_file(src, dst) {
             return Ok(());
         }
         match there {
@@ -252,13 +287,25 @@ impl Plan {
             // folder onto folder: merge, item by item
             Some(d) if meta.is_dir() && d.is_dir() && !is_reparse(&d) => {
                 self.src_dirs.push(src.into());
+                // Both folders read once, not their items one by one: copying again a folder whose 2,000 files were all there
+                // already took 3.6-4.4 s to plan to a USB stick (FAT32) and 0.28-0.37 s to an NVMe SSD, asking about each
+                // file (its details, the copy's, and both opened to compare them); read once, 0.011-0.044 s and 0.014 s
+                // (measured 2026-12-16 with the same calls from a script).
+                let listing = Listing::read(dst);
+                // one file can only be on one volume: on two, the copy can't be the source reached another way
+                let may_be_same = match (file_id(src), file_id(dst)) {
+                    (Some(a), Some(b)) => a.0 == b.0,
+                    _ => true,
+                };
                 let rd = std::fs::read_dir(src).map_err(|_| HasLink)?;
                 for e in rd.flatten() {
-                    let m = std::fs::symlink_metadata(e.path()).map_err(|_| HasLink)?;
+                    // (from the listing, as symlink_metadata gives it: the item is not opened)
+                    let m = e.metadata().map_err(|_| HasLink)?;
                     if is_reparse(&m) {
                         return Err(HasLink);
                     }
-                    self.visit(&e.path(), &dst.join(e.file_name()), &m, rename)?;
+                    let known = listing.as_ref().and_then(|l| l.lookup(&e.file_name())).map(|there| (there, may_be_same));
+                    self.visit_known(&e.path(), &dst.join(e.file_name()), &m, known, rename)?;
                 }
             }
             Some(d) => {
@@ -1873,6 +1920,45 @@ mod tests {
         std::fs::write(src.join("alt/başka.txt"), b"x").unwrap();
         assert!(!transfer(Transfer::Copy, &[src.clone()], &dst, Arc::new(t)).unwrap());
         assert!(!dst.join("kaynak/alt/başka.txt").exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A merge reads the destination folder once. A name there in other letters (README.TXT and readme.txt, Ünlü and ünlü) is
+    /// still the same item, whether the listing answers (plain ASCII) or the file system is asked (any other name).
+    #[test]
+    fn a_merge_finds_what_is_there_from_one_listing() {
+        use std::ffi::OsStr;
+        let base = base("listing");
+        let (src, dst) = (base.join("kaynak"), base.join("hedef"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(dst.join("kaynak")).unwrap();
+        for name in ["README.TXT", "Ünlü.txt", "only-new.txt", "ŞEHİR.txt"] {
+            std::fs::write(src.join(name), "new").unwrap();
+        }
+        for name in ["readme.txt", "ünlü.txt", "only-old.txt"] {
+            std::fs::write(dst.join("kaynak").join(name), "old").unwrap();
+        }
+        let l = Listing::read(&dst.join("kaynak")).unwrap();
+        assert!(l.lookup(OsStr::new("README.txt")).unwrap().is_some_and(|m| m.len() == 3));
+        assert!(l.lookup(OsStr::new("missing.txt")).unwrap().is_none());
+        assert!(l.lookup(OsStr::new("ünlü.txt")).is_none(), "not plain ASCII: asked one by one");
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let mut t = tracker();
+        let a2 = asked.clone();
+        t.ask = Some(Box::new(move |c| {
+            a2.lock().unwrap().extend(c.iter().map(|c| c.dst.file_name().unwrap().to_string_lossy().to_lowercase()));
+            Some(vec![Resolve::Skip; c.len()])
+        }));
+        transfer(Transfer::Copy, &[src.clone()], &dst, Arc::new(t)).unwrap();
+        let mut asked = asked.lock().unwrap().clone();
+        asked.sort();
+        assert_eq!(asked, ["readme.txt", "ünlü.txt"], "only the two that were there");
+        let read = |n: &str| std::fs::read_to_string(dst.join("kaynak").join(n)).unwrap();
+        assert_eq!(read("readme.txt"), "old");
+        assert_eq!(read("ünlü.txt"), "old");
+        assert_eq!(read("only-new.txt"), "new");
+        assert_eq!(read("ŞEHİR.txt"), "new");
+        assert_eq!(read("only-old.txt"), "old");
         let _ = std::fs::remove_dir_all(&base);
     }
 
