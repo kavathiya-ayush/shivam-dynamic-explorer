@@ -24,10 +24,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: test
-          # (saved by runs on main, which a pull request or a tag can restore from)
+          # (saved by runs on main, which a pull request or a tag can restore from; also when a test fails, which is
+          # no reason to compile every dependency again on the next run)
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
       - name: Test
-        run: cargo test --workspace
+        # (every crate's tests, not only up to the first that fails: one run shows them all)
+        run: cargo test --workspace --no-fail-fast
 
   build:
     # The release build on a runner of its own, beside the tests: after them on the same runner it added ~20 minutes to every run

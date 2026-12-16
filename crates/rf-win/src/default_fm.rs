@@ -442,7 +442,11 @@ mod tests {
         // the open verb lost while the explore verb is ours: written again whole (issue 97)
         let _ = base.remove_tree(r"Folder\shell\open\command");
         assert!(!is_enabled(&root));
-        assert!(heal(&std::env::current_exe().unwrap().display().to_string(), &root));
+        // (a file named like the app: the test binary's own path need not contain the name, and on CI it no longer does)
+        let fake = std::env::temp_dir().join(format!("dsexplorer-scratch-{}.exe", std::process::id()));
+        std::fs::write(&fake, b"").unwrap();
+        assert!(heal(&fake.display().to_string(), &root));
+        let _ = std::fs::remove_file(&fake);
         assert!(is_enabled(&root));
         disable(&root).unwrap();
         assert!(!is_enabled(&root));
