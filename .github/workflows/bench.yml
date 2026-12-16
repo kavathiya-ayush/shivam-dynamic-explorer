@@ -1,0 +1,33 @@
+name: Bench tools
+
+# By hand only: builds the copy benchmark (crates/rf-win/examples/copy_bench.rs) as a release program, to time DS Explorer's copy
+# engine against Windows' own (what File Explorer uses) and robocopy on a real PC. The artifact holds copy_bench.exe alone.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        # the "stable" branch, pinned to its commit (pinned, it needs the toolchain named)
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - name: Build cache
+        # v2, pinned to its commit; the release build's dependencies, read only
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: release-x64
+          save-if: false
+      - name: Build
+        run: cargo build --release -p rf-win --example copy_bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: copy-bench
+          path: target/release/examples/copy_bench.exe
+          if-no-files-found: error

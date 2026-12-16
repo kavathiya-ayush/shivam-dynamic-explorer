@@ -169,6 +169,14 @@ fn main() {
     let runs: usize = arg("--runs").and_then(|s| s.parse().ok()).unwrap_or(3);
     let sets: Vec<String> = arg("--sets").unwrap_or("small,mixed,big".into()).split(',').filter(|s| !s.is_empty()).map(String::from).collect();
     let drives: Vec<String> = arg("--to").unwrap_or("C:,E:,F:".into()).split(',').filter(|s| !s.is_empty()).map(String::from).collect();
+    // a folder of that name already there would be emptied and removed: stop instead (on C: it is under the bench's own folder)
+    for d in drives.iter().filter(|d| !d.eq_ignore_ascii_case("C:")) {
+        let dst = PathBuf::from(format!("{d}\\rf-bench-copy-dst"));
+        if dst.exists() {
+            eprintln!("{} already exists: move or rename it first; nothing was touched", dst.display());
+            std::process::exit(2);
+        }
+    }
     let mut tools: Vec<String> = arg("--tools").map(|s| s.split(',').map(String::from).collect()).unwrap_or_else(|| {
         vec!["dsexplorer".into(), "windows".into(), "robocopy".into(), "robocopy-mt16".into()]
     });
