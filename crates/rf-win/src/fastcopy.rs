@@ -686,7 +686,7 @@ pub struct Outcome {
 /// Plans, asks about conflicts, journals the plan and runs a transfer with our engine (`rename`
 /// = a move on one volume). Everything it can't do is in the returned leftovers. The journal is
 /// returned open: the caller closes it once `finish` is done (a crash before that leaves it).
-fn execute(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: &Tracker, threads: usize, rename: bool) -> (Outcome, Option<Jr>) {
+fn execute(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: &Tracker, threads: Lanes, rename: bool) -> (Outcome, Option<Jr>) {
     let mut p = plan(sources, dest_dir, rename);
     if !p.conflicts.is_empty() {
         let list: Vec<Conflict> = p.conflicts.iter().map(|c| c.0.clone()).collect();
@@ -706,11 +706,11 @@ fn execute(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: &Track
     (out, jr)
 }
 
-/// Creates the plan's folders and runs its jobs (already ordered) on `threads` threads.
+/// Creates the plan's folders and runs its jobs (already ordered), as many at once as `threads` says.
 /// `journal`: where finished jobs are recorded, with each job's index in the journal.
 /// `already`: (source, copy) pairs done before (a resumed job), checked and finished like the
 /// rest.
-fn run_jobs(mut p: Plan, tracker: &Tracker, threads: usize, journal: Option<(&Jr, Vec<usize>)>, already: Vec<(PathBuf, PathBuf)>) -> Outcome {
+fn run_jobs(mut p: Plan, tracker: &Tracker, threads: Lanes, journal: Option<(&Jr, Vec<usize>)>, already: Vec<(PathBuf, PathBuf)>) -> Outcome {
     for d in &p.dirs {
         if let Err(e) = std::fs::create_dir(d) {
             if e.kind() != std::io::ErrorKind::AlreadyExists {
@@ -730,37 +730,50 @@ fn run_jobs(mut p: Plan, tracker: &Tracker, threads: usize, journal: Option<(&Jr
         clock: Mutex::new((Instant::now(), 0)),
         last_report: Mutex::new(Instant::now() - Duration::from_secs(1)),
     };
-    let next = AtomicUsize::new(0);
     let failed = Mutex::new(Vec::new());
     let done = Mutex::new(Vec::new());
-    std::thread::scope(|s| {
-        for _ in 0..threads.clamp(1, jobs.len().max(1)) {
-            s.spawn(|| {
-                loop {
-                    run.wait_if_paused();
-                    if run.cancelled() {
-                        return;
-                    }
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(j) = jobs.get(i) else { return };
-                    match run_job(j, &run) {
-                        Ok(()) => {
-                            done.lock().unwrap().push(i);
-                            if let Some((jr, ix)) = &journal {
-                                jr.done(ix[i]);
-                            }
-                        }
-                        Err(e) => {
-                            if !run.cancelled() {
-                                log::info!("fastcopy: {} → shell ({e})", j.src.display());
-                                failed.lock().unwrap().push(i);
-                            }
-                        }
-                    }
-                }
-            });
+    // One phase, or on a USB stick two: everything from SMALL_TOGETHER up as many at once as before (one), then the small files
+    // `threads.small` at once (see `Lanes`). Within a phase the jobs keep their order.
+    let phases: Vec<(Vec<usize>, usize)> = if threads.small != threads.all {
+        let (rest, small): (Vec<usize>, Vec<usize>) = (0..jobs.len()).partition(|&i| jobs[i].size >= SMALL_TOGETHER);
+        vec![(rest, threads.all), (small, threads.small)]
+    } else {
+        vec![((0..jobs.len()).collect(), threads.all)]
+    };
+    for (list, at_once) in &phases {
+        if list.is_empty() || run.cancelled() {
+            continue;
         }
-    });
+        let next = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..(*at_once).clamp(1, list.len()) {
+                s.spawn(|| {
+                    loop {
+                        run.wait_if_paused();
+                        if run.cancelled() {
+                            return;
+                        }
+                        let Some(&i) = list.get(next.fetch_add(1, Ordering::Relaxed)) else { return };
+                        let j = &jobs[i];
+                        match run_job(j, &run) {
+                            Ok(()) => {
+                                done.lock().unwrap().push(i);
+                                if let Some((jr, ix)) = &journal {
+                                    jr.done(ix[i]);
+                                }
+                            }
+                            Err(e) => {
+                                if !run.cancelled() {
+                                    log::info!("fastcopy: {} → shell ({e})", j.src.display());
+                                    failed.lock().unwrap().push(i);
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
     run.report(None);
     if let Some((jr, _)) = &journal {
         jr.sync();
@@ -817,7 +830,7 @@ fn notify_folders<'a>(parents: impl Iterator<Item = &'a Path>, dest_dir: &Path) 
 /// Copies `sources` into `dest_dir` in parallel (conflicts as `tracker.ask` says; without it
 /// both are kept). Returns the undo pairs and the leftovers for the shell.
 pub fn copy(sources: &[PathBuf], dest_dir: &Path, tracker: &Tracker, threads: usize) -> Outcome {
-    let (out, jr) = execute(Transfer::Copy, sources, dest_dir, tracker, threads, false);
+    let (out, jr) = execute(Transfer::Copy, sources, dest_dir, tracker, Lanes::from(threads), false);
     if let Some(j) = jr {
         j.close();
     }
@@ -845,7 +858,7 @@ pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: A
     if !here.is_empty() {
         // one thread: renames into one folder from several threads at once wait on each other in NTFS (2,000 files from a folder
         // of 50,000 into its subfolder: 42.7 s on 4 threads, 0.59 s on 1, where a plain loop of renames takes 0.61 s)
-        let (out, jr) = execute(Transfer::Move, &here, dest_dir, &tracker, 1, true);
+        let (out, jr) = execute(Transfer::Move, &here, dest_dir, &tracker, Lanes::from(1), true);
         let r = finish(Transfer::Move, &here, dest_dir, &tracker, out);
         if let Some(j) = jr {
             j.close();
@@ -853,7 +866,7 @@ pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: A
         ok &= r?;
     }
     if !there.is_empty() && !tracker.cancel.load(Ordering::Relaxed) {
-        let threads = threads_for(&there, dest_dir);
+        let threads = lanes_for(&there, dest_dir);
         let (out, jr) = execute(kind, &there, dest_dir, &tracker, threads, false);
         let r = finish(kind, &there, dest_dir, &tracker, out);
         if let Some(j) = jr {
@@ -1194,7 +1207,7 @@ pub fn resume(journal: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
     let w = crate::journal::rewrite(journal, &l.records)?;
     let jr = Jr { w: Mutex::new((w, Instant::now())), path: journal.to_path_buf() };
     tracker.set_verify(l.info.verify);
-    let threads = if l.rename { 4 } else { threads_for(&l.info.sources, &l.info.dest) };
+    let threads = if l.rename { Lanes::from(4) } else { lanes_for(&l.info.sources, &l.info.dest) };
     let out = run_jobs(p, &tracker, threads, Some((&jr, index)), already);
     let kind = if l.rename { Transfer::Move } else { l.info.kind };
     let r = finish(kind, &l.info.sources, &l.info.dest, &tracker, out);
@@ -1375,23 +1388,68 @@ pub fn threads_for_kind(kind: crate::drives::DiskKind, cores: usize) -> usize {
 /// than Explorer). So does a USB disk that does not say what it is (most likely a spinning one in an enclosure), and a USB stick:
 /// two files at once interleave their writes on the one stick (issue 2265). Network shares, whose disks we can't ask about, take two.
 fn threads_for(sources: &[PathBuf], dest: &Path) -> usize {
+    lanes_for(sources, dest).all
+}
+
+/// How many files are copied at once: `all` for every file, and `small` for the files under [`SMALL_TOGETHER`], which run after
+/// the others. The two differ only on a USB stick (see [`small_at_once`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Lanes {
+    all: usize,
+    small: usize,
+}
+
+impl From<usize> for Lanes {
+    fn from(n: usize) -> Self {
+        Lanes { all: n, small: n }
+    }
+}
+
+/// Below this size a file counts as small for [`Lanes::small`]. Measured on a USB stick (below): files up to 128 KB gained from
+/// several at once, files of 2 MB did not and 8 MB lost; 256 KB stays inside the first and well clear of the second.
+const SMALL_TOGETHER: u64 = 256 << 10;
+
+/// How many small files go to a USB stick at once.
+const USB_SMALL_AT_ONCE: usize = 8;
+
+/// The counts for a transfer between these places: [`threads_for_kind`] for every file, the fewest any side allows.
+fn lanes_for(sources: &[PathBuf], dest: &Path) -> Lanes {
     // for measuring other counts (copy_bench) without a rebuild: DSEXPLORER_COPY_THREADS=<1..64>
     if let Some(n) = std::env::var("DSEXPLORER_COPY_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| (1..=64).contains(n)) {
-        return n;
+        return Lanes::from(n);
     }
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
     let paths = sources.iter().map(PathBuf::as_path).chain(std::iter::once(dest));
-    // the fewest any side allows; once per drive or share (5,000 files selected in one folder asked the same disk 5,000 times,
-    // each a volume open and a query, before the first byte)
-    let mut most = cores.clamp(4, 16);
+    // once per drive or share (5,000 files selected in one folder asked the same disk 5,000 times, each a volume open and a query,
+    // before the first byte)
+    let mut kinds = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for p in paths {
-        if !seen.insert(volume_key(p)) {
-            continue;
+        if seen.insert(volume_key(p)) {
+            kinds.push(kind_for(p));
         }
-        most = most.min(threads_for_kind(kind_for(p), cores));
     }
-    most
+    lanes_for_kinds(&kinds, cores)
+}
+
+/// [`lanes_for`] once the kinds of the drives are known.
+fn lanes_for_kinds(kinds: &[crate::drives::DiskKind], cores: usize) -> Lanes {
+    let all = kinds.iter().fold(cores.clamp(4, 16), |most, &k| most.min(threads_for_kind(k, cores)));
+    Lanes { all, small: small_at_once(kinds, all) }
+}
+
+/// Small files to or from a USB stick go several at once, when no side is a disk that one-at-a-time is there for (a hard disk,
+/// an unknown USB disk, a network share). A stick spends most of a small file's time on writing its file system's records (FAT32:
+/// the directory entry and the allocation table, each a slow small write), not on the data, and several files at once overlap
+/// those waits. Measured 2026-12-16 from an NVMe SSD to a SanDisk USB 3.2 stick (FAT32, 32 GB), CopyFile, flushed, best of two
+/// runs in shuffled order: 2,000 files of 1-128 KB took 71.5 s one at a time, 67.1 s two at once, 51.3 s four, 30.5-46.9 s eight,
+/// 41.7 s sixteen; 120 files of 2 MB 12.0 s, 11.6 s and 16.9 s (one, two, four at once); 40 of 8 MB 18.3 s, 18.7 s and 22.2 s. So
+/// bigger files stay one at a time (issue 2265) and go first; the small ones follow eight at once.
+fn small_at_once(kinds: &[crate::drives::DiskKind], all: usize) -> usize {
+    use crate::drives::DiskKind::*;
+    let stick = kinds.contains(&UsbStick);
+    let all_flash = kinds.iter().all(|k| matches!(k, UsbStick | SataSsd | NvmeSsd | DramlessSsd));
+    if stick && all_flash { all.max(USB_SMALL_AT_ONCE) } else { all }
 }
 
 /// The drive (`C:`) or share (`\\server\share`) a path is on, to ask about each once.
@@ -1485,6 +1543,55 @@ mod tests {
         super::set_disk_overrides(vec![("Q:".into(), Hdd)]);
         assert_eq!(super::kind_for(std::path::Path::new(r"q:\x\y")), Hdd);
         super::set_disk_overrides(Vec::new());
+    }
+
+    #[test]
+    fn small_files_to_a_usb_stick_go_several_at_once_and_bigger_ones_one_at_a_time() {
+        use crate::drives::DiskKind::*;
+        use super::Lanes;
+        let l = |k: &[crate::drives::DiskKind]| super::lanes_for_kinds(k, 12);
+        assert_eq!(l(&[NvmeSsd, UsbStick]), Lanes { all: 1, small: 8 });
+        assert_eq!(l(&[UsbStick, NvmeSsd]), Lanes { all: 1, small: 8 });
+        assert_eq!(l(&[UsbStick]), Lanes { all: 1, small: 8 });
+        assert_eq!(l(&[SataSsd, UsbStick]), Lanes { all: 1, small: 8 });
+        // one at a time is there for the other side: it stays, for every file
+        assert_eq!(l(&[Hdd, UsbStick]), Lanes::from(1));
+        assert_eq!(l(&[UsbStick, Network]), Lanes::from(1));
+        assert_eq!(l(&[Unknown, UsbStick]), Lanes::from(1));
+        // nothing changes without a stick
+        assert_eq!(l(&[NvmeSsd, Hdd]), Lanes::from(1));
+        assert_eq!(l(&[NvmeSsd]), Lanes::from(12));
+        assert_eq!(l(&[NvmeSsd, SataSsd]), Lanes::from(8));
+    }
+
+    /// The two phases (bigger files one at a time, then the small ones together) still copy every file, exactly.
+    #[test]
+    fn a_copy_in_two_phases_copies_every_file() {
+        let base = base("fastcopy-lanes");
+        let (src, dst) = (base.join("kaynak"), base.join("hedef"));
+        for d in ["a", "b", "c/d"] {
+            std::fs::create_dir_all(src.join(d)).unwrap();
+        }
+        let mut n = 0u32;
+        for (d, sizes) in [("a", &[1usize, 900, 40_000, 300_000][..]), ("b", &[0, 262_144, 262_143, 70_000][..]), ("c/d", &[5, 1_200_000, 128_000][..])] {
+            for &size in sizes {
+                n += 1;
+                std::fs::write(src.join(d).join(format!("f{n}.bin")), (0..size).map(|i| (i * 7 + n as usize) as u8).collect::<Vec<u8>>()).unwrap();
+            }
+        }
+        for i in 0..40 {
+            std::fs::write(src.join("a").join(format!("k{i}.txt")), format!("{i}").repeat(i * 50)).unwrap();
+        }
+        std::fs::create_dir_all(&dst).unwrap();
+        let t = tracker();
+        let (out, jr) = execute(Transfer::Copy, &[src.clone()], &dst, &t, super::Lanes { all: 1, small: 8 }, false);
+        if let Some(j) = jr {
+            j.close();
+        }
+        assert!(out.whole.is_empty() && out.failed.is_empty() && !out.cancelled);
+        assert_eq!(out.copied.len(), 11 + 40);
+        same(&src, &dst.join("kaynak"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -1880,7 +1987,7 @@ mod tests {
         std::fs::write(&lone, b"tek").unwrap();
         // the cross-volume path, exercised on one volume
         let t = Arc::new(tracker());
-        let (out, jr) = execute(Transfer::Move, &[src.clone(), lone.clone()], &dst, &t, 8, false);
+        let (out, jr) = execute(Transfer::Move, &[src.clone(), lone.clone()], &dst, &t, Lanes::from(8), false);
         assert!(finish(Transfer::Move, &[src.clone(), lone.clone()], &dst, &t, out).unwrap());
         if let Some(j) = jr {
             j.close();
