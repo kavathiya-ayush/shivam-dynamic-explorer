@@ -1,6 +1,8 @@
 //! English translations: (Turkish source string, English). Generated table; keep keys unique.
 
 pub const EN: &[(&str, &str)] = &[
+    ("{file} ({size}) bu sürücüye kopyalanamaz: {fs} biçimindeki bir sürücü 4 GB'tan büyük dosya tutamaz. Hiçbir şey kopyalanmadı. Bu dosyayı seçimden çıkarın ya da sürücüyü exFAT olarak biçimlendirin (biçimlendirme sürücüdeki her şeyi siler).", "{file} ({size}) can't be copied to this drive: a drive formatted as {fs} can't hold files over 4 GB. Nothing was copied. Leave this file out, or format the drive as exFAT (formatting erases everything on the drive)."),
+    ("{file} ({size}) ve {n} dosya daha bu sürücüye kopyalanamaz: {fs} biçimindeki bir sürücü 4 GB'tan büyük dosya tutamaz. Hiçbir şey kopyalanmadı. Bu dosyaları seçimden çıkarın ya da sürücüyü exFAT olarak biçimlendirin (biçimlendirme sürücüdeki her şeyi siler).", "{file} ({size}) and {n} more files can't be copied to this drive: a drive formatted as {fs} can't hold files over 4 GB. Nothing was copied. Leave these files out, or format the drive as exFAT (formatting erases everything on the drive)."),
     ("DS Explorer varsayılan dosya gezgininiz olsun mu?\n\nKlasörler, Win+E, Bu Bilgisayar, Geri Dönüşüm Kutusu ve başka programların ya da Başlat aramasının açtığı Gezgin pencereleri DS Explorer'da açılır.\n\nBunu istediğiniz zaman Ayarlar › Gelişmiş'ten değiştirebilirsiniz.", "Make DS Explorer your default file explorer?\n\nFolders, Win+E, This PC, the Recycle Bin, and the Explorer windows that other programs or Start search open will open in DS Explorer.\n\nYou can change this any time in Settings › Advanced."),
     ("Sistem özniteliği", "System attribute"),
     ("Aranacak metin", "Text to find"),

@@ -81,6 +81,9 @@ pub fn op_failure_text(err: &anyhow::Error) -> String {
     if let Some(s) = err.downcast_ref::<rf_win::fileops::HeldSkipped>() {
         return held_skipped_text(s);
     }
+    if let Some(b) = err.downcast_ref::<rf_win::fastcopy::TooBigForFat>() {
+        return too_big_for_fat_text(b);
+    }
     if let Some(s) = err.downcast_ref::<EngineStalled>() {
         return crate::t!("Windows'un dosya motoru {n} saniyede başlamadı; Explorer kapanmış ya da takılmış olabilir. İşlem yine de bitebilir: Windows'un kendi penceresine bakın.").replace("{n}", &s.waited.as_secs().to_string());
     }
@@ -111,9 +114,46 @@ fn held_skipped_text(s: &rf_win::fileops::HeldSkipped) -> String {
     }
 }
 
+/// The card's sentence when files are too big for the destination's FAT32 (or FAT): the biggest by name and size, how many more,
+/// that nothing was copied, and the two ways on (formatting erases the drive, so it says so).
+fn too_big_for_fat_text(b: &rf_win::fastcopy::TooBigForFat) -> String {
+    let Some((first, size)) = b.files.first() else { return format!("{b}") };
+    let name = first.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| first.display().to_string());
+    let t = if b.files.len() == 1 {
+        crate::t!("{file} ({size}) bu sürücüye kopyalanamaz: {fs} biçimindeki bir sürücü 4 GB'tan büyük dosya tutamaz. Hiçbir şey kopyalanmadı. Bu dosyayı seçimden çıkarın ya da sürücüyü exFAT olarak biçimlendirin (biçimlendirme sürücüdeki her şeyi siler).")
+    } else {
+        crate::t!("{file} ({size}) ve {n} dosya daha bu sürücüye kopyalanamaz: {fs} biçimindeki bir sürücü 4 GB'tan büyük dosya tutamaz. Hiçbir şey kopyalanmadı. Bu dosyaları seçimden çıkarın ya da sürücüyü exFAT olarak biçimlendirin (biçimlendirme sürücüdeki her şeyi siler).")
+    };
+    t.replace("{file}", &name)
+        .replace("{size}", &rf_core::format::size(*size))
+        .replace("{n}", &(b.files.len() - 1).to_string())
+        .replace("{fs}", &b.file_system)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A video over 4 GB for a FAT32 stick: the card names it and its size, says nothing was copied, and how to go on.
+    #[test]
+    fn files_too_big_for_fat32_are_named_before_anything_is_copied() {
+        use rf_win::fastcopy::TooBigForFat;
+        let one: anyhow::Error = TooBigForFat { file_system: "FAT32".into(), files: vec![(r"D:\Shoot\wedding.mp4".into(), 6_700_000_000)] }.into();
+        let text = op_failure_text(&one);
+        assert!(text.contains("wedding.mp4") && text.contains("FAT32") && text.contains(&rf_core::format::size(6_700_000_000)), "{text}");
+        assert!(!text.contains('{'), "every blank filled: {text}");
+        let three: anyhow::Error = TooBigForFat {
+            file_system: "FAT32".into(),
+            files: vec![("a.mov".into(), 9 << 30), ("b.mov".into(), 5 << 30), ("c.mov".into(), (4 << 30) + 1)],
+        }
+        .into();
+        let text = op_failure_text(&three);
+        assert!(text.contains("a.mov") && text.contains(" 2 ") && !text.contains("b.mov") && !text.contains('{'), "{text}");
+        // both sentences have their English
+        let en: std::collections::HashSet<&str> = crate::i18n_en::EN.iter().map(|(k, _)| *k).collect();
+        assert!(en.contains("{file} ({size}) bu sürücüye kopyalanamaz: {fs} biçimindeki bir sürücü 4 GB'tan büyük dosya tutamaz. Hiçbir şey kopyalanmadı. Bu dosyayı seçimden çıkarın ya da sürücüyü exFAT olarak biçimlendirin (biçimlendirme sürücüdeki her şeyi siler)."));
+        assert!(en.contains("{file} ({size}) ve {n} dosya daha bu sürücüye kopyalanamaz: {fs} biçimindeki bir sürücü 4 GB'tan büyük dosya tutamaz. Hiçbir şey kopyalanmadı. Bu dosyaları seçimden çıkarın ya da sürücüyü exFAT olarak biçimlendirin (biçimlendirme sürücüdeki her şeyi siler)."));
+    }
 
     /// After Skip in the "in use" window the card says what was left and that the rest was done, never "Cancelled" (a Discord report).
     #[test]

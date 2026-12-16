@@ -901,6 +901,14 @@ pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: A
         return crate::fileops::transfer_tracked(kind, sources, dest_dir, tracker);
     }
     let (here, there): (Vec<PathBuf>, Vec<PathBuf>) = sources.iter().cloned().partition(|s| kind == Transfer::Move && same_volume(s, dest_dir));
+    // A file over 4 GB can't go to a FAT32 drive (most USB sticks and memory cards come formatted so): said before a byte moves,
+    // instead of the copy failing on that file, a video often, after the rest went over for minutes
+    if !there.is_empty() && let Some(fs) = file_system_of(dest_dir).filter(|fs| is_fat(fs)) {
+        let files = files_over(&there, FAT_MAX_FILE);
+        if !files.is_empty() {
+            return Err(TooBigForFat { file_system: fs, files }.into());
+        }
+    }
     let mut ok = true;
     if !here.is_empty() {
         // one thread: renames into one folder from several threads at once wait on each other in NTFS (2,000 files from a folder
@@ -1397,6 +1405,75 @@ fn same_volume(a: &Path, b: &Path) -> bool {
         _ => None,
     };
     root(a).is_some() && root(a) == root(b)
+}
+
+/// A copy that can't fit the file system it goes to: FAT and FAT32 keep a file's size in 32 bits, so a file of 4 GB or more can't be
+/// stored there at all. Found before anything is copied ([`transfer`]); nothing was changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TooBigForFat {
+    /// The destination's file system as Windows names it ("FAT32").
+    pub file_system: String,
+    /// The files too big for it with their sizes, biggest first.
+    pub files: Vec<(PathBuf, u64)>,
+}
+
+impl std::fmt::Display for TooBigForFat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} file(s) over 4 GB can't go to a {} drive", self.files.len(), self.file_system)?;
+        if let Some((p, _)) = self.files.first() {
+            write!(f, ": {}", p.display())?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for TooBigForFat {}
+
+/// The biggest file FAT and FAT32 can hold: 4 GB less one byte.
+pub const FAT_MAX_FILE: u64 = u32::MAX as u64;
+
+/// The file system of the volume `path` is on ("NTFS", "FAT32", "exFAT"), as Windows names it.
+fn file_system_of(path: &Path) -> Option<String> {
+    use windows::Win32::Storage::FileSystem::{GetVolumeInformationW, GetVolumePathNameW};
+    let w = crate::wide::wide(path);
+    let mut root = [0u16; 261];
+    unsafe { GetVolumePathNameW(PCWSTR(w.as_ptr()), &mut root) }.ok()?;
+    let mut fs = [0u16; 32];
+    unsafe { GetVolumeInformationW(PCWSTR(root.as_ptr()), None, None, None, None, Some(&mut fs)) }.ok()?;
+    Some(String::from_utf16_lossy(&fs[..fs.iter().position(|&c| c == 0).unwrap_or(fs.len())]))
+}
+
+/// FAT, FAT12, FAT16 and FAT32 (not exFAT, which holds files of any size).
+fn is_fat(fs: &str) -> bool {
+    matches!(fs.to_ascii_uppercase().as_str(), "FAT" | "FAT12" | "FAT16" | "FAT32")
+}
+
+/// The files among `sources`, and inside the folders among them, larger than `limit`, biggest first. Links are not followed (the
+/// shell copies those).
+fn files_over(sources: &[PathBuf], limit: u64) -> Vec<(PathBuf, u64)> {
+    let mut out = Vec::new();
+    let mut dirs = Vec::new();
+    for s in sources {
+        match std::fs::symlink_metadata(s) {
+            Ok(m) if is_reparse(&m) => {}
+            Ok(m) if m.is_dir() => dirs.push(s.clone()),
+            Ok(m) if m.len() > limit => out.push((s.clone(), m.len())),
+            _ => {}
+        }
+    }
+    while let Some(d) = dirs.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            // (the listing's details: no item is opened)
+            match e.metadata() {
+                Ok(m) if is_reparse(&m) => {}
+                Ok(m) if m.is_dir() => dirs.push(e.path()),
+                Ok(m) if m.len() > limit => out.push((e.path(), m.len())),
+                _ => {}
+            }
+        }
+    }
+    out.sort_by(|a, b| b.1.cmp(&a.1));
+    out
 }
 
 /// The kinds chosen by hand for drives (Settings › Advanced), by volume key ("E:"): they win over what Windows reports.
@@ -1959,6 +2036,26 @@ mod tests {
         assert_eq!(read("only-new.txt"), "new");
         assert_eq!(read("ŞEHİR.txt"), "new");
         assert_eq!(read("only-old.txt"), "old");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// What can't go to a FAT32 drive is found before copying: every file over the limit, in folders too, biggest first; FAT32 and
+    /// its older kinds count, exFAT and NTFS don't. (A small limit stands in for 4 GB, so the test writes no big files.)
+    #[test]
+    fn files_too_big_for_fat_are_found_before_copying() {
+        assert!(super::is_fat("FAT32") && super::is_fat("fat") && super::is_fat("FAT16") && super::is_fat("FAT12"));
+        assert!(!super::is_fat("exFAT") && !super::is_fat("NTFS") && !super::is_fat("ReFS"));
+        assert_eq!(super::FAT_MAX_FILE, 4_294_967_295, "4 GB less one byte");
+        let base = base("fat-limit");
+        std::fs::create_dir_all(base.join("shoot/clips")).unwrap();
+        for (p, n) in [("shoot/a.jpg", 900), ("shoot/clips/long.mp4", 1_001), ("shoot/clips/exact.mp4", 1_000), ("lone.mov", 5_000), ("small.txt", 3)] {
+            std::fs::write(base.join(p), vec![1u8; n]).unwrap();
+        }
+        let over = super::files_over(&[base.join("shoot"), base.join("lone.mov"), base.join("small.txt")], 1_000);
+        assert_eq!(over, vec![(base.join("lone.mov"), 5_000), (base.join("shoot").join("clips").join("long.mp4"), 1_001)]);
+        assert!(super::files_over(&[base.join("shoot")], 10_000).is_empty());
+        // where the tests run is not FAT: nothing would stop a copy there
+        assert!(super::file_system_of(&base).is_some_and(|fs| !super::is_fat(&fs)));
         let _ = std::fs::remove_dir_all(&base);
     }
 
