@@ -184,19 +184,21 @@ jobs:
       - name: Pack (ARM64)
         run: vpk pack -u dsexplorer -v ${{ steps.v.outputs.version }} -r win-arm64 -c win-arm64 -o Releases-arm64 -p publish-arm64 -e dsexplorer.exe --packTitle "DS Explorer" --packAuthors "Shivam Dynamic" -i crates/rf-app/assets/dsexplorer.ico -s crates/rf-app/assets/splash.gif --splashProgressColor "#38bdf8" --signParallel 1 --signTemplate "powershell -NoProfile -ExecutionPolicy Bypass -File ${{ github.workspace }}/scripts/vpk-sign.ps1 ${{ github.workspace }}/launcher/arm64/dsexplorer-launcher.exe {{file}}"
       - name: Check that our launcher was packed
-        # nothing goes out with Velopack's stub by mistake: the portable zips' root dsexplorer.exe must be our launcher
+        # nothing goes out with Velopack's stub by mistake: the portable zips' root launcher must be ours. Velopack names it after
+        # --packTitle ("DS Explorer.exe"), not after the program (dsexplorer.exe), which stays in current\.
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           foreach ($pair in @(@('Releases/dsexplorer-win-Portable.zip', 'launcher/x64/dsexplorer-launcher.exe'), @('Releases-arm64/dsexplorer-win-arm64-Portable.zip', 'launcher/arm64/dsexplorer-launcher.exe'))) {
             $z = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $pair[0]))
-            $e = $z.Entries | Where-Object FullName -eq 'dsexplorer.exe'
+            $e = $z.Entries | Where-Object FullName -eq 'DS Explorer.exe'
+            if (-not $e) { throw "$($pair[0]): no root 'DS Explorer.exe': $(($z.Entries | Where-Object { $_.FullName -notlike '*/*' }).FullName -join ', ')" }
             $tmp = New-TemporaryFile
             [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $tmp.FullName, $true)
             $z.Dispose()
             $a = (Get-FileHash $tmp.FullName).Hash; $b = (Get-FileHash $pair[1]).Hash
-            if ($a -ne $b) { throw "$($pair[0]): the root dsexplorer.exe is not our launcher" }
-            Write-Host "$($pair[0]): root dsexplorer.exe is our launcher"
+            if ($a -ne $b) { throw "$($pair[0]): the root DS Explorer.exe is not our launcher" }
+            Write-Host "$($pair[0]): root DS Explorer.exe is our launcher"
           }
       # The installers are signed after packing (.signpath/installers.xml), as Velopack's own signing does it.
       - name: Stage installers for signing
