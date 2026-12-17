@@ -1897,6 +1897,62 @@ fn converter_cards(v: &mut Vec<AnyElement>, p: &Palette, s: &Settings, cx: &mut 
         },
         cx,
     ));
+    let watched = s.convert_watch.clone();
+    v.push(expander(
+        "convert-watch",
+        p,
+        L::FolderSync,
+        t!("İzlenen klasörler"),
+        Some(t!("Bu klasörlere yeni gelen resimler kendiliğinden seçilen biçime dönüştürülür. Klasörde zaten olanlara dokunulmaz.")),
+        Some(button("convert-watch-add", p, t!("Ekle…"), |window, cx| add_watch_folder(window, cx))),
+        move || {
+            if watched.is_empty() {
+                return vec![sub(&pp, t!("Henüz yok"), None, div().into_any_element())];
+            }
+            watched
+                .iter()
+                .enumerate()
+                .map(|(i, w)| {
+                    let gone = w.clone();
+                    let format = rf_convert::PictureFormat::of_ext(&w.format).map_or(w.format.clone(), |f| f.label().to_string());
+                    sub(&pp, &w.folder, Some(format!("→ {format}").as_str()), button(("convert-watch-remove", i), &pp, t!("Kaldır"), move |_, cx| {
+                        let gone = gone.clone();
+                        settings::update(cx, move |s| s.convert_watch.retain(|w| *w != gone));
+                        crate::convert_watch::sync(cx.global::<Settings>());
+                    }))
+                })
+                .collect()
+        },
+        cx,
+    ));
+    v.push(expander(
+        "convert-recent",
+        p,
+        L::Clock,
+        t!("Son dönüştürmeler"),
+        Some(t!("Son 30 dönüştürme; Göster dosyayı klasöründe seçer.")),
+        Some(button("convert-recent-clear", p, t!("Temizle"), |_, cx| {
+            cx.background_spawn(async { crate::convert_recent::clear() }).detach();
+        })),
+        move || {
+            let list = crate::convert_recent::list();
+            if list.is_empty() {
+                return vec![sub(&pp, t!("Henüz yok"), None, div().into_any_element())];
+            }
+            list.into_iter()
+                .enumerate()
+                .map(|(i, e)| {
+                    let name = rf_core::history::display_name(&e.made);
+                    let from = format!("{} {} · {}", t!("Kaynak:"), rf_core::history::display_name(&e.source), rf_core::format::datetime(e.when as i64 * 1000));
+                    let made = e.made.clone();
+                    sub(&pp, &name, Some(from.as_str()), button(("convert-recent-show", i), &pp, t!("Göster"), move |window, cx| {
+                        crate::workspace::show_in_folder_from(window.window_handle(), &made, cx)
+                    }))
+                })
+                .collect()
+        },
+        cx,
+    ));
     v.push(card(
         p,
         L::FolderOutput,
@@ -1968,6 +2024,48 @@ fn converter_cards(v: &mut Vec<AnyElement>, p: &Palette, s: &Settings, cx: &mut 
         Some(t!("Dönüştürülen resim özgün dosyadan büyük ya da aynı boyutta çıkarsa kaydedilmez.")),
         sw("convert-only-smaller", p, s.convert_only_smaller, |s, v| s.convert_only_smaller = v),
     ));
+}
+
+/// The formats a watched folder can turn its new pictures into.
+const WATCH_FORMATS: [rf_convert::PictureFormat; 5] =
+    [rf_convert::PictureFormat::Jpeg, rf_convert::PictureFormat::Webp, rf_convert::PictureFormat::Png, rf_convert::PictureFormat::Avif, rf_convert::PictureFormat::Jxl];
+
+/// Adds a watched folder: the format first, then the folder (Windows' folder dialog), then the watch starts.
+fn add_watch_folder(window: &mut Window, cx: &mut App) {
+    use crate::prompt::{Button, Choice, Kind};
+    let format = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let choices = vec![Choice { label: t!("Biçim").into(), options: WATCH_FORMATS.iter().map(|f| SharedString::from(f.label())).collect(), selected: format.clone() }];
+    let next = Button::new(t!("Klasör seç…"), Kind::Primary, move |_, _, cx| {
+        let ext = WATCH_FORMATS.get(format.get()).copied().unwrap_or(rf_convert::PictureFormat::Jpeg).ext().to_string();
+        let (tx, rx) = futures::channel::oneshot::channel::<Option<std::path::PathBuf>>();
+        let title = t!("İzlenecek klasörü seçin");
+        rf_win::sta::run(move |owner| {
+            let _ = tx.send(rf_win::dialogs::pick(owner, title, rf_win::dialogs::Pick::Folder));
+        });
+        cx.spawn(async move |cx| {
+            if let Ok(Some(path)) = rx.await {
+                let _ = cx.update(|cx| {
+                    let folder = path.to_string_lossy().into_owned();
+                    settings::update(cx, |s| {
+                        s.convert_watch.retain(|w| !w.folder.eq_ignore_ascii_case(&folder));
+                        s.convert_watch.push(crate::settings::WatchFolder { folder, format: ext });
+                    });
+                    crate::convert_watch::sync(cx.global::<Settings>());
+                });
+            }
+        })
+        .detach();
+        Ok(())
+    });
+    crate::prompt::show_with(
+        t!("İzlenen klasör ekle"),
+        Some(t!("Klasöre yeni gelen resimler bu biçime dönüştürülür.").to_string()),
+        None,
+        choices,
+        vec![next, Button::cancel()],
+        window,
+        cx,
+    );
 }
 
 fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {

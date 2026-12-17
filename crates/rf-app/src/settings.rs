@@ -73,6 +73,15 @@ pub struct PicturePreset {
     pub quality: u8,
 }
 
+/// A folder whose new pictures are converted by themselves (`convert_watch`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WatchFolder {
+    pub folder: String,
+    /// The extension of the format they become ("jpg", "webp").
+    pub format: String,
+}
+
 /// Generic file icons: the shell's current pictures or a freedesktop pack in `icon-themes/`.
 /// Old settings have no key and stay on `Windows`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -1234,6 +1243,8 @@ pub struct Settings {
     pub convert_ring_hidden: Vec<String>,
     /// The user's own picture sizes (`picture_tools`), in the order they were made.
     pub picture_presets: Vec<PicturePreset>,
+    /// Folders whose new pictures are converted by themselves (`convert_watch`); none by default.
+    pub convert_watch: Vec<WatchFolder>,
     pub smooth_scroll: bool,
 
     // ---- Appearance
@@ -2140,6 +2151,7 @@ impl Default for Settings {
             convert_only_smaller: false,
             convert_ring_hidden: Vec::new(),
             picture_presets: Vec::new(),
+            convert_watch: Vec::new(),
             smooth_scroll: true,
             show_scrollbar: true,
             scrollbar_always: false,

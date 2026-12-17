@@ -3409,4 +3409,12 @@ pub const EN: &[(&str, &str)] = &[
     ("Yatay aynala", "Flip horizontally"),
     ("YouTube küçük resmi (1280×720)", "YouTube thumbnail (1280×720)"),
     ("örneğin 1080x1350", "for example 1080x1350"),
+    // The converter's watched folders and recent conversions
+    ("Bu klasörlere yeni gelen resimler kendiliğinden seçilen biçime dönüştürülür. Klasörde zaten olanlara dokunulmaz.", "New pictures in these folders are converted to the chosen format by themselves. What is already in the folder is left alone."),
+    ("Kaynak:", "From:"),
+    ("Klasöre yeni gelen resimler bu biçime dönüştürülür.", "New pictures in the folder are converted to this format."),
+    ("Son 30 dönüştürme; Göster dosyayı klasöründe seçer.", "The last 30 conversions; Show selects the file in its folder."),
+    ("Son dönüştürmeler", "Recent conversions"),
+    ("İzlenen klasör ekle", "Add a watched folder"),
+    ("İzlenen klasörler", "Watched folders"),
 ];

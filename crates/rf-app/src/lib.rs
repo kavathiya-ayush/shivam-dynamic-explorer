@@ -15,6 +15,8 @@ mod cursor_blur;
 mod convert_documents;
 mod convert_output;
 mod picture_tools;
+mod convert_recent;
+mod convert_watch;
 mod aliases;
 mod app_icon;
 mod background;
@@ -524,6 +526,10 @@ pub(crate) fn activate_main_services(cx: &mut App) {
     shell::keylayer::watch_main(cx);
     // the folder organizer's watchers (only if a rule runs by itself); not in helper processes
     organizer::init(cx);
+    // the converter's watched folders (none until the user adds one)
+    convert_watch::sync(&s);
+    // (the recent conversions' small file read now, so Settings never waits for it)
+    std::thread::spawn(|| drop(convert_recent::list()));
     // Ferry (off until the user turns it on): only the main process listens
     ferry::init(cx);
     cx.background_spawn(async { crate::admin_helper::check_version() }).detach();

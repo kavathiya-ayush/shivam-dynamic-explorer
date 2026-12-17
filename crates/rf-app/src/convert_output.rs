@@ -123,6 +123,13 @@ fn move_file(from: &Path, to: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Notes a kept result in the recent conversions (not from the tests: they must not write to the real list).
+fn note(source: &Path, made: &Path) {
+    if cfg!(not(test)) {
+        crate::convert_recent::record(source, made);
+    }
+}
+
 /// What [`finish`] did with a result.
 #[derive(Debug, PartialEq)]
 pub enum Finished {
@@ -203,6 +210,7 @@ pub fn recycle_original(source: &Path, kept: &[PathBuf], rule: &Rule) {
 pub fn finish_one(source: &Path, made: anyhow::Result<PathBuf>, rule: &Rule, picture: bool) -> anyhow::Result<Option<PathBuf>> {
     match finish(source, &made?, rule, picture)? {
         Finished::At(p) => {
+            note(source, &p);
             recycle_original(source, std::slice::from_ref(&p), rule);
             Ok(Some(p))
         }
@@ -215,7 +223,10 @@ pub fn finish_one(source: &Path, made: anyhow::Result<PathBuf>, rule: &Rule, pic
 /// rule left the result out.
 pub fn place_only(source: &Path, made: anyhow::Result<PathBuf>, rule: &Rule) -> anyhow::Result<PathBuf> {
     Ok(match finish(source, &made?, rule, false)? {
-        Finished::At(p) => p,
+        Finished::At(p) => {
+            note(source, &p);
+            p
+        }
         Finished::SkippedTaken | Finished::SkippedLarger => PathBuf::new(),
     })
 }
@@ -226,6 +237,7 @@ pub fn finish_many(source: &Path, made: &[PathBuf], rule: &Rule, picture: bool) 
     let mut kept = Vec::new();
     for m in made {
         if let Finished::At(p) = finish(source, m, rule, picture)? {
+            note(source, &p);
             kept.push(p);
         }
     }
