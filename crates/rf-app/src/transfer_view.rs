@@ -626,8 +626,33 @@ fn card(ops: &Entity<Ops>, p: &Palette, v: &OpView) -> Stateful<Div> {
     }
 }
 
+/// The icon of a running operation's card, from the words its title starts with: a zip being made or unpacked looks different
+/// from a copy (the user, 2026-12-17: give the zip compress and extract work its own look). The titles are made with the same
+/// `t!` texts (status_center.rs), so this holds in every language; anything else keeps the spinner.
+fn kind_icon(title: &str) -> L {
+    let starts = |key: &str| title.starts_with(key);
+    if starts(t!("Sıkıştırılıyor:")) {
+        L::FileArchive
+    } else if starts(t!("Çıkarılıyor:")) {
+        L::FolderOpen
+    } else if starts(t!("Kopyalanıyor")) {
+        L::Copy
+    } else if starts(t!("Taşınıyor")) {
+        L::FolderInput
+    } else if starts(t!("Yapıştırılıyor")) {
+        L::ClipboardPaste
+    } else if starts(t!("Kalıcı olarak siliniyor:")) || starts(t!("Geri dönüşüm kutusuna taşınıyor:")) || starts(t!("Geri Dönüşüm Kutusu boşaltılıyor…")) {
+        L::Trash
+    } else if starts(t!("Dönüştürülüyor:")) {
+        L::RefreshCw
+    } else {
+        L::LoaderCircle
+    }
+}
+
 fn running_card(ops: &Entity<Ops>, p: &Palette, v: &OpView, shell: Stateful<Div>, cancel: AnyElement) -> Stateful<Div> {
     let id = v.id as usize;
+    let kind = kind_icon(&v.title);
     let vid = v.id;
     let accent = if v.paused { p.text_tertiary } else { p.accent };
     let fold = {
@@ -656,7 +681,7 @@ fn running_card(ops: &Entity<Ops>, p: &Palette, v: &OpView, shell: Stateful<Div>
                 h_flex()
                     .gap_2()
                     .items_center()
-                    .child(Icon::new(L::LoaderCircle).size(px(14.)).text_color(accent))
+                    .child(Icon::new(kind).size(px(14.)).text_color(accent))
                     .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_xs().text_color(p.text_secondary).child(pace))
                     .child(bar(p, v.frac, accent, Some(56.)))
                     .child(fold)
@@ -710,7 +735,7 @@ fn running_card(ops: &Entity<Ops>, p: &Palette, v: &OpView, shell: Stateful<Div>
                         .justify_center()
                         .rounded_full()
                         .bg(accent.opacity(0.15))
-                        .child(Icon::new(L::LoaderCircle).size(px(16.)).text_color(accent)),
+                        .child(Icon::new(kind).size(px(16.)).text_color(accent)),
                 )
                 .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_sm().font_weight(FontWeight::SEMIBOLD).child(v.title.clone()))
                 .child(fold),
