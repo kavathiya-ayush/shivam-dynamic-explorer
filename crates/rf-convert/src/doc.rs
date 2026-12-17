@@ -68,8 +68,10 @@ impl DocFormat {
     fn targets(self) -> &'static [DocFormat] {
         match self {
             DocFormat::Txt | DocFormat::Md | DocFormat::Html => &[DocFormat::Pdf, DocFormat::Docx],
-            DocFormat::Docx | DocFormat::Epub => &[DocFormat::Txt, DocFormat::Md, DocFormat::Html],
-            DocFormat::Odt => &[DocFormat::Txt, DocFormat::Md, DocFormat::Html],
+            // (a word-processor file or a book also into a PDF, and the ones that are not DOCX into one: the same reader and
+            // writers, the converter's own Filee-like list, 2026-12-17)
+            DocFormat::Docx => &[DocFormat::Pdf, DocFormat::Txt, DocFormat::Md, DocFormat::Html],
+            DocFormat::Epub | DocFormat::Odt => &[DocFormat::Pdf, DocFormat::Docx, DocFormat::Txt, DocFormat::Md, DocFormat::Html],
             DocFormat::Pdf => &[],
         }
     }
@@ -266,10 +268,11 @@ mod tests {
     #[test]
     fn targets_follow_the_source_and_a_mixed_selection_gets_what_all_share() {
         assert_eq!(document_targets(["md"]), [DocFormat::Pdf, DocFormat::Docx]);
-        assert_eq!(document_targets(["docx"]), [DocFormat::Txt, DocFormat::Md, DocFormat::Html]);
-        assert_eq!(document_targets(["epub", "docx"]), [DocFormat::Txt, DocFormat::Md, DocFormat::Html]);
-        assert_eq!(document_targets(["odt", "epub"]), [DocFormat::Txt, DocFormat::Md, DocFormat::Html]);
-        assert!(document_targets(["md", "docx"]).is_empty(), "nothing both can become");
+        assert_eq!(document_targets(["docx"]), [DocFormat::Pdf, DocFormat::Txt, DocFormat::Md, DocFormat::Html]);
+        assert_eq!(document_targets(["epub", "docx"]), [DocFormat::Pdf, DocFormat::Txt, DocFormat::Md, DocFormat::Html]);
+        assert_eq!(document_targets(["odt", "epub"]), [DocFormat::Pdf, DocFormat::Docx, DocFormat::Txt, DocFormat::Md, DocFormat::Html]);
+        assert_eq!(document_targets(["md", "docx"]), [DocFormat::Pdf], "what both can become");
+        assert!(document_targets(["txt", "odt", "docx"]).len() == 1);
         assert!(document_targets(["md", "png"]).is_empty());
         assert!(document_targets(Vec::<&str>::new()).is_empty());
     }
