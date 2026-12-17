@@ -448,6 +448,18 @@ pub(crate) fn note_as(sub: Sub) {
     }
 }
 
+/// The rows made from here on are left out of the search, until the next mark: rows a page makes and then takes off again (the
+/// Open / Save group of `advanced` in DS Explorer, a file explorer only: `installer::EXPLORER_ONLY`). They are noted under a
+/// sub-page that is not listed, which `collect` leaves out. Not a `note_as`: that names a sub-page whose part is drawn (the
+/// test `every_marked_row_is_drawn_and_no_sub_page_is_empty` reads the marks), and these rows are drawn nowhere.
+fn not_searched() {
+    const UNLISTED: Sub = Sub::Desktop;
+    debug_assert!(!nav::shown(UNLISTED), "rows noted under a listed sub-page would be found");
+    if collecting() {
+        COLLECT_AT.with(|a| a.set((UNLISTED, None)));
+    }
+}
+
 /// The old pages that give rows to sub-pages, and to which (in the order a sub-page shows rows from several pages). A page not in
 /// the list gives all its rows to its own sub-page (`nav::from_old`).
 const SOURCES: &[(Page, &[Sub])] = &[
@@ -6008,8 +6020,8 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // off again below)
     let dialogs_from = out.len();
     if crate::installer::EXPLORER_ONLY {
-        // (and the search notes its rows under a page that is not listed, so it does not find them: `collect`)
-        note_as(Sub::Desktop);
+        // (and the search does not find its rows)
+        not_searched();
     }
     // other apps' Open / Save / folder dialogs show dsexplorer (needs dsexplorer_dialog.dll)
     out.push(card(
