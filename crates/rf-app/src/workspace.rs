@@ -5347,18 +5347,18 @@ impl Workspace {
             Item::action(t!("Geri Dönüşüm Kutusunu boşalt"), MenuIcon::Lucide(L::Trash), |window, cx: &mut App| {
                 // (our own question, as the bin's button asks it; Windows' window froze, issue 870)
                 crate::recycle_view::confirm_empty(window, cx, |cx| {
-                    cx.spawn(async move |cx| {
-                        cx.background_spawn(async {
+                    // through the Status Center, so the progress card says it is working (the user, 2026-12-17: emptying a full bin
+                    // showed nothing for a long moment and looked frozen); a failure is said on the card
+                    crate::status_center::start_with(
+                        cx,
+                        t!("Geri Dönüşüm Kutusu boşaltılıyor…").to_string(),
+                        |_| {
                             rf_win::shell::ensure_com();
-                            if let Err(e) = rf_win::recycle::empty(false) {
-                                log::warn!("recycle bin: empty: {e:#}");
-                            }
-                        })
-                        .await;
+                            rf_win::recycle::empty(false).map(|_| true)
+                        },
                         // an open Recycle Bin shows it empty (discussion 1257)
-                        let _ = cx.update(|cx| reload_bins(cx));
-                    })
-                    .detach();
+                        Some(Box::new(|_: bool, cx: &mut App| reload_bins(cx))),
+                    );
                 });
             }),
         ];

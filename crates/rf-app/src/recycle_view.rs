@@ -172,6 +172,10 @@ struct Activity {
     loading: bool,
     busy: bool,
     arranging: bool,
+    /// What the page is doing while `busy`, said on a card over the list ([`RecycleView::render_working`]): emptying the bin, deleting
+    /// or restoring. WHY (the user, 2026-12-17): emptying a full bin takes a while, the page did not change meanwhile, and it looked
+    /// frozen.
+    doing: Option<&'static str>,
 }
 
 impl Activity {
@@ -459,6 +463,7 @@ impl RecycleView {
                     v.status = Some((e.to_string(), true));
                 }
                 v.activity.busy = false;
+                v.activity.doing = None;
                 v.reload(cx);
             });
         })
@@ -474,6 +479,7 @@ impl RecycleView {
         let items: Vec<RecycleItem> = rf_core::recycle_bin::command_targets(&self.order, &self.selected).into_iter().filter_map(|i| self.items.get(i).cloned()).collect();
         if !items.is_empty() {
             self.status = None;
+            self.activity.doing = Some(t!("Geri yükleniyor…"));
             self.run(cx, move || rf_win::recycle::restore(&items));
         }
     }
@@ -566,6 +572,7 @@ impl RecycleView {
                     return;
                 }
                 v.status = None;
+                v.activity.doing = Some(t!("Geri Dönüşüm Kutusu boşaltılıyor…"));
                 // (asked already: no Windows dialog, no progress window; `run` is off the interface thread)
                 v.run(cx, || rf_win::recycle::empty(false));
             });
@@ -625,6 +632,7 @@ impl RecycleView {
     /// bin's listing before and after, not from the shell's answer alone).
     fn delete_now(&mut self, keys: Vec<String>, cx: &mut Context<Self>) {
         self.activity.busy = true;
+        self.activity.doing = Some(t!("Kalıcı olarak siliniyor…"));
         self.status = None;
         let work = cx.background_spawn(async move { rf_core::recycle_bin::delete_through(&rf_win::recycle::ShellBin::new(&keys), &keys) });
         cx.spawn(async move |this, cx| {
@@ -634,6 +642,7 @@ impl RecycleView {
             }
             let _ = this.update(cx, |v, cx| {
                 v.activity.busy = false;
+                v.activity.doing = None;
                 v.status = Some(recycle_text::delete_status(&report));
                 v.reload(cx);
             });
@@ -892,6 +901,51 @@ impl RecycleView {
         if self.band.take().is_some() {
             cx.notify();
         }
+    }
+
+    /// While the bin is being emptied (or items deleted or restored), a card over the list says so, with a bar that keeps moving:
+    /// the shell gives no count to show, and the page must not look frozen meanwhile (see [`Activity::doing`]).
+    fn render_working(&self, p: &Palette) -> Option<AnyElement> {
+        let what = self.activity.doing.filter(|_| self.activity.busy)?;
+        let track_w = 220.;
+        let segment = div().absolute().top_0().h_full().w(px(track_w * 0.3)).rounded_full().bg(p.accent);
+        let moving = if crate::settings::animations() {
+            segment
+                .with_animation("rb-working", Animation::new(std::time::Duration::from_millis(1100)).repeat(), move |el, t| {
+                    el.left(px(track_w * (1.3 * t - 0.3)))
+                })
+                .into_any_element()
+        } else {
+            segment.left(px(track_w * 0.35)).into_any_element()
+        };
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(p.content_bg.opacity(0.55))
+                // (the rows behind take no click while it works)
+                .occlude()
+                .child(
+                    v_flex()
+                        .w(px(300.))
+                        .p_4()
+                        .gap_3()
+                        .items_center()
+                        .rounded(theme::RADIUS)
+                        .bg(p.card_bg)
+                        .border_1()
+                        .border_color(p.border)
+                        .shadow_lg()
+                        .child(Icon::new(L::Trash).size(px(22.)).text_color(p.accent))
+                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(what))
+                        .child(div().relative().w(px(track_w)).h(px(4.)).rounded_full().overflow_hidden().bg(p.pressed).child(moving))
+                        .child(div().text_xs().text_center().text_color(p.text_secondary).child(t!("Çok sayıda öğede bu biraz sürebilir."))),
+                )
+                .into_any_element(),
+        )
     }
 
     fn render_band(&self, p: &Palette) -> Option<AnyElement> {
@@ -1203,6 +1257,7 @@ impl Render for RecycleView {
                 )
                 .child(list)
                 .children(self.render_band(&p))
+                .children(self.render_working(&p))
                 .into_any_element()
         };
         if !self.took_focus {
