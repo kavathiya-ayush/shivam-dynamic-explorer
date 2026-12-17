@@ -261,13 +261,11 @@ fn pending_expired(since: Option<Instant>, now: Instant) -> bool {
 fn menu_w() -> f32 {
     sized(if crate::settings::compact_menus() { 280. } else { 300. })
 }
-/// How many labelled buttons a row of the quick bar holds: four, so that a word as long as "Properties" fits under its icon in the
-/// menu's width. WHY (the user, 2026-12-17): the bar was a row of bare icons, and people new to it could not tell where Copy and
-/// Paste were; each button now says what it does under its icon, as the rows below do beside theirs.
-const QUICK_COLS: usize = 4;
-/// The quick bar's rows for `n` buttons.
-fn quick_rows(n: usize) -> usize {
-    n.div_ceil(QUICK_COLS).max(1)
+/// The quick bar's rows for `n` buttons: always one, as File Explorer's. WHY (the user, 2026-12-17): seven labelled buttons took
+/// two rows of four, "we will not give 2 lines for many buttons"; the bar now holds the everyday commands only (at most five: Cut,
+/// Copy, Paste, Rename, Delete), each with its name under its icon, and the rest are rows of the menu.
+fn quick_rows(_n: usize) -> usize {
+    1
 }
 /// The height of one labelled button (icon over its word): lower with compact menus.
 fn quick_tile_h() -> f32 {
@@ -1459,17 +1457,17 @@ impl MenuView {
         cx.stop_propagation();
     }
 
-    /// The quick bar: Cut, Copy, Paste, Rename, Share, Delete, Properties (or Paste and Properties on an empty spot) as buttons with
-    /// their icon over their name, four to a row ([`QUICK_COLS`]). The name is the tooltip's text without its key ("Paste" from
-    /// "Paste  (Ctrl+V)"); the tooltip keeps the key. A row that is not full keeps the columns of the one above it.
+    /// The quick bar: Cut, Copy, Paste, Rename, Delete (or Paste and Properties on an empty spot) as buttons with their icon over
+    /// their name, on one line. The name is the tip's text without its key ("Paste" from "Paste  (Ctrl+V)"). No tooltip: the button
+    /// says what it does, and the tooltip opened over its own name, which looked like a broken box on the button (the user,
+    /// 2026-12-17).
     fn render_quick(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let m = liquid::metrics(self.liquid);
-        let cols = QUICK_COLS.min(self.quick.len()).max(1);
+        let cols = self.quick.len().max(1);
         let mut rows = v_flex().w_full().py(px(4.)).gap(px(0.));
         let mut row = h_flex().w_full().gap(px(2.));
         for (i, q) in self.quick.iter().enumerate() {
             let run = q.run.clone();
-            let tip = q.tip.clone();
             let label: SharedString = q.tip.split("  (").next().unwrap_or(&q.tip).trim().to_string().into();
             let icon = q.icon;
             let tint = (!self.original_icons && self.windows_icons).then(|| explorer_icon_color(icon, p.dark)).flatten();
@@ -1487,7 +1485,6 @@ impl MenuView {
                     .gap(px(3.))
                     .px(px(2.))
                     .rounded(px(6.))
-                    .tooltip(move |w, cx| menu_tooltip(tip.clone(), w, cx))
                     .text_color(if enabled { p.text } else { p.text_tertiary })
                     .when(enabled, |d| {
                         d.cursor_pointer()
@@ -2212,11 +2209,10 @@ mod tests {
         // 4 px above and below, 32 px rows, 9 px separators: what the menu always was
         assert_eq!(level_height(&rows(5, 2), 0, &m), 8.0 + 5.0 * 32.0 + 2.0 * 9.0);
         // the quick bar sits on top: one row of labelled buttons (52 px, 4 px above and below) + 1 px divider + 4 px bottom
-        // separator gap; seven buttons take two rows of four
+        // separator gap, however many buttons it has
         assert_eq!(level_height(&rows(1, 0), 2, &m), 8.0 + 65.0 + 32.0);
-        assert_eq!(level_height(&rows(1, 0), 7, &m), 8.0 + 117.0 + 32.0);
-        assert_eq!(super::quick_rows(4), 1);
-        assert_eq!(super::quick_rows(5), 2);
+        assert_eq!(level_height(&rows(1, 0), 5, &m), 8.0 + 65.0 + 32.0);
+        assert_eq!(super::quick_rows(5), 1);
     }
 
     #[test]

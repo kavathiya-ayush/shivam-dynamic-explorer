@@ -373,21 +373,27 @@ impl FolderView {
                 Quick::new(L::Wrench, t!("Özellikler  (Alt+Enter)"), true, act(me, |v, _, cx| v.folder_properties(cx))).key('r'),
             ];
         }
-        vec![
+        // One line, as File Explorer's: the everyday commands only, Paste only when there is something to paste. Share and
+        // Properties are rows of their own below (`items_menu`). WHY (the user, 2026-12-17): seven labelled buttons took two
+        // lines, "we will not give 2 lines for many buttons".
+        let mut v = vec![
             Quick::new(L::Scissors, t!("Kes  (Ctrl+X)"), true, act(me, |v, w, cx| v.copy_to_clipboard(Transfer::Move, w, cx))).key('t'),
             Quick::new(L::Copy, t!("Kopyala  (Ctrl+C)"), true, act(me, |v, w, cx| v.copy_to_clipboard(Transfer::Copy, w, cx))).key('c'),
-            Quick::new(
-                L::ClipboardPaste,
-                t!("Yapıştır  (Ctrl+V)"),
-                paste_ok,
-                act(me, |v, w, cx| if v.selected_is_single_dir() { v.paste_into_selected(w, cx) } else { v.paste(w, cx) }),
-            )
-            .key('p'),
-            Quick::new(L::TextCursorInput, t!("Yeniden adlandır  (F2)"), true, act(me, |v, w, cx| v.rename_selection(w, cx))).key('m'),
-            Quick::new(L::Share2, t!("Paylaş"), true, act(me, |v, w, cx| v.share(w, cx))),
-            Quick::new(L::Trash, t!("Sil  (Del)"), true, act(me, |v, w, cx| v.delete_selected(false, w, cx))).key('d'),
-            Quick::new(L::Wrench, t!("Özellikler  (Alt+Enter)"), true, act(me, |v, _, cx| v.properties(cx))).key('r'),
-        ]
+        ];
+        if paste_ok {
+            v.push(
+                Quick::new(
+                    L::ClipboardPaste,
+                    t!("Yapıştır  (Ctrl+V)"),
+                    true,
+                    act(me, |v, w, cx| if v.selected_is_single_dir() { v.paste_into_selected(w, cx) } else { v.paste(w, cx) }),
+                )
+                .key('p'),
+            );
+        }
+        v.push(Quick::new(L::TextCursorInput, t!("Yeniden adlandır  (F2)"), true, act(me, |v, w, cx| v.rename_selection(w, cx))).key('m'));
+        v.push(Quick::new(L::Trash, t!("Sil  (Del)"), true, act(me, |v, w, cx| v.delete_selected(false, w, cx))).key('d'));
+        v
     }
 
     fn items_menu(&self, me: &Me, dir: &std::path::Path, items: &[PathBuf], cx: &mut Context<Self>) -> Menu {
@@ -829,6 +835,20 @@ impl FolderView {
                 });
             }));
         }
+        // Share and Properties: rows, as in File Explorer, so the buttons above stay on one line (see `quick_clipboard`).
+        // (Windows' share sheet needs real files: not for the members of an archive. With File Explorer's look, Properties has its
+        // row at the end already.)
+        let share_row = !in_archive;
+        let properties_row = !explorer_theme && mp.properties;
+        if share_row || properties_row {
+            v.push(Item::Separator);
+        }
+        if share_row {
+            v.push(Item::action(t!("Paylaş"), icon(L::Share2), act(me, |v, w, cx| v.share(w, cx))));
+        }
+        if properties_row {
+            v.push(Item::action(t!("Özellikler"), icon(L::Wrench), act(me, |v, _, cx| v.properties(cx))).hint(crate::keymap_editor::menu_keys("Alt+Enter", cx)));
+        }
         v.push(Item::Separator);
         v.push(Item::Sub { hint: (!full).then(|| "Shift".into()),
             mnemonic: None,
@@ -843,10 +863,6 @@ impl FolderView {
         let mut quick = self.quick_clipboard(me, true);
         if explorer_theme {
             quick.retain(|q| !matches!(q.icon, L::ClipboardPaste | L::Wrench));
-        }
-        if in_archive {
-            // (Windows' share sheet needs real files)
-            quick.retain(|q| q.icon != L::Share2);
         }
         own_access_keys(&mut v);
         Menu { quick, items: v }
