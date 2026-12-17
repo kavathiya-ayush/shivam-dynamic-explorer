@@ -2904,6 +2904,54 @@ impl Settings {
         [self.hg_frost, self.hg_tint, self.hg_refraction, self.hg_saturation, self.hg_surface] = HG_DEFAULT;
     }
 
+    /// Every setting back to how a new install has it (Settings › General › "Restore default settings"), but for what the person
+    /// made or what the program noted rather than chose: the language, pinned folders and their names, sessions, search history,
+    /// folders remembered by the Open/Save dialogs, the window's place, and the notes about what was already shown or asked (so
+    /// the first-start tour and its questions do not come again). WHY: the user asked for one button that undoes every change.
+    pub fn restored_defaults(&self) -> Settings {
+        let o = self.clone();
+        Settings {
+            language: o.language,
+            pinned: o.pinned,
+            folder_aliases: o.folder_aliases,
+            saved_sessions: o.saved_sessions,
+            session_tabs: o.session_tabs,
+            session_active: o.session_active,
+            session_panes: o.session_panes,
+            session_tab_marks: o.session_tab_marks,
+            search_history: o.search_history,
+            recent_cleared_ms: o.recent_cleared_ms,
+            recent_removed: o.recent_removed,
+            open_rules: o.open_rules,
+            dialog_folders: o.dialog_folders,
+            dialog_last_folders: o.dialog_last_folders,
+            dialog_windows_apps: o.dialog_windows_apps,
+            dual_pane_paths: o.dual_pane_paths,
+            window: o.window,
+            window_display: o.window_display,
+            first_start_ms: o.first_start_ms,
+            starts: o.starts,
+            star_asked: o.star_asked,
+            donate_next_ms: o.donate_next_ms,
+            donate_never: o.donate_never,
+            donate_seen: o.donate_seen,
+            quick_setup_closed: o.quick_setup_closed,
+            quick_setup_clicked: o.quick_setup_clicked,
+            tips_done: o.tips_done,
+            tips_waiting: o.tips_waiting,
+            tip_answered_ms: o.tip_answered_ms,
+            adaptive_offered: o.adaptive_offered,
+            background_offered: o.background_offered,
+            background_notice_due: o.background_notice_due,
+            dismissed_update: o.dismissed_update,
+            seasonal_notice: o.seasonal_notice,
+            seasonal_strip_seen: o.seasonal_strip_seen,
+            seasonal_reset_done: o.seasonal_reset_done,
+            transfer_card_done: o.transfer_card_done,
+            ..Settings::default()
+        }
+    }
+
     /// Which items use Windows' icons in the preview pane: the independent override when set, otherwise [`Self::windows_placeholder_icons`].
     pub fn effective_windows_preview_icons(&self) -> PlaceholderIconsPref {
         self.windows_preview_icons.unwrap_or(self.windows_placeholder_icons)
@@ -3221,6 +3269,23 @@ pub fn update_live(cx: &mut App, f: impl FnOnce(&mut Settings)) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn restoring_defaults_keeps_what_the_person_made() {
+        let mut s = Settings::default();
+        s.show_hidden = !s.show_hidden;
+        s.theme = ThemePref::Dark;
+        s.language = Lang::En;
+        s.starts = 42;
+        s.search_history = vec!["rapor".into()];
+        let r = s.restored_defaults();
+        let d = Settings::default();
+        assert_eq!(r.show_hidden, d.show_hidden);
+        assert_eq!(r.theme, d.theme);
+        assert_eq!((r.language, r.starts, r.search_history.clone()), (Lang::En, 42, vec!["rapor".to_string()]));
+    }
+
     #[test]
     fn hypersearch_file_result_limit_defaults_and_survives_save_and_load() {
         let mut settings = super::Settings::parse_lenient("quick_search = true\n").unwrap();

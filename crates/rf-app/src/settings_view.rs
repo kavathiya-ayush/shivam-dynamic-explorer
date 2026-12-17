@@ -355,6 +355,7 @@ fn note_setting(title: &str, desc: Option<&str>) {
 /// do not hold: the search finds the setting by them too, in English and in Turkish. Keyed by the setting's title (its Turkish
 /// source text, as drawn); a test checks that every title still exists.
 const SEARCH_WORDS: &[(&str, &str)] = &[
+    ("Varsayılan ayarları geri yükle", "reset restore default factory settings undo all changes sıfırla fabrika varsayılan geri al"),
     ("Arka plan malzemesi", "glass transparent see-through blur acrylic mica solid screenshot screen sharing cam şeffaf saydam bulanık ekran görüntüsü paylaşım"),
     ("Açılır menü malzemesi", "glass transparent blur right-click context menu cam şeffaf saydam sağ tık"),
     ("Düz arka plan", "glass transparent see-through blur opaque taskbar screenshot screen sharing cam şeffaf saydam bulanık görev çubuğu ekran görüntüsü"),
@@ -5753,6 +5754,22 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             if let Some(path) = settings::path() {
                 crate::workspace::edit_in_text_editor(vec![path], cx.global::<Settings>().text_editor_path.clone());
             }
+        }),
+        // (asked first: it cannot be undone but by importing a file exported before)
+        link_row(p, "restore-defaults", L::RotateCcw, t!("Varsayılan ayarları geri yükle"), Some(t!("Tüm ayarlar ilk kurulumdaki haline döner")), |window, cx| {
+            use crate::prompt::{Button, Kind};
+            let restore = Button::new(t!("Geri yükle"), Kind::Danger, |_, _, cx| {
+                settings::update(cx, |s| *s = s.restored_defaults());
+                Ok(())
+            });
+            crate::prompt::show(
+                t!("Varsayılan ayarları geri yükle"),
+                Some(t!("Görünüm, davranış ve kısayollar ilk kurulumdaki haline döner. Dil, sabitlenen klasörler, oturumlar ve arama geçmişi kalır. Önce bir yedek isterseniz İptal'e basıp Ayarları dışa aktar'ı kullanın.").into()),
+                None,
+                vec![restore, Button::cancel()],
+                window,
+                cx,
+            );
         }),
     ]);
     part_at(out.len(), Sub::GeneralStartup);
