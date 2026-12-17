@@ -113,9 +113,10 @@ impl CopyVerify {
 #[serde(rename_all = "lowercase")]
 pub enum TransferProgress {
     /// A strip in the status bar of every window.
-    #[default]
     StatusBar,
-    /// A card at the bottom right corner of the window's content.
+    /// A card at the bottom right corner of the window's content. The default in DS Explorer (2026-12-17): the strip was a thin
+    /// line at the window's foot that people did not notice; the card shows every copy, move and delete with its speed chart.
+    #[default]
     #[serde(rename = "card")]
     FloatingCard,
     /// Only in the Status Center (how it was before).
@@ -1281,6 +1282,8 @@ pub struct Settings {
     pub seasonal_strip_seen: String,
     /// The decorations were turned off once in every file (`migrate`, 2026-12-14).
     pub seasonal_reset_done: bool,
+    /// The progress moved once from the status bar's strip to the card (`migrate`, 2026-12-17).
+    pub transfer_card_done: bool,
     pub show_toolbar: bool,
     pub show_statusbar: bool,
     /// Show the combined duration of selected video/audio files in the status bar. Off by default.
@@ -2103,6 +2106,7 @@ impl Default for Settings {
             seasonal_notice: String::new(),
             seasonal_strip_seen: String::new(),
             seasonal_reset_done: false,
+            transfer_card_done: false,
             show_toolbar: true,
             show_statusbar: true,
             statusbar_media_duration: false,
@@ -2172,7 +2176,7 @@ impl Default for Settings {
             wsl_drop_zone: false,
             copy_speed_limit: 0,
             status_clear_hours: 0,
-            transfer_progress: TransferProgress::StatusBar,
+            transfer_progress: TransferProgress::FloatingCard,
             thumb_cache_mb: None,
             thumb_disk_cache: true,
             thumb_disk_mb: None,
@@ -2800,6 +2804,14 @@ impl Settings {
         if !self.seasonal_reset_done {
             self.seasonal_decor = false;
             self.seasonal_reset_done = true;
+        }
+        // The card became the default (2026-12-17): a file that had the strip, the old default, moves to the card once; chosen
+        // again in Settings, the strip stays.
+        if !self.transfer_card_done {
+            if self.transfer_progress == TransferProgress::StatusBar {
+                self.transfer_progress = TransferProgress::FloatingCard;
+            }
+            self.transfer_card_done = true;
         }
     }
 

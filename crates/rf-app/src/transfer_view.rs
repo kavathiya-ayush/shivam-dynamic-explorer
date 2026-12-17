@@ -501,7 +501,7 @@ pub(crate) fn strip(ops: &Entity<Ops>, p: &Palette, avail: f32, cx: &App) -> Opt
 // The floating card
 // ---------------------------------------------------------------------------------------------
 
-const CARD_W: f32 = 340.0;
+const CARD_W: f32 = 380.0;
 
 /// The cards at the bottom right corner of the content, `bottom` pixels above its lower edge
 /// (above the status bar). `None` when no card is due.
@@ -664,34 +664,76 @@ fn running_card(ops: &Entity<Ops>, p: &Palette, v: &OpView, shell: Stateful<Div>
             );
     }
 
-    let current = v.current.clone().map(|c| xfer::middle_truncate(&c, 44));
+    // The card of a running operation, laid out to be read at a glance by anyone (the user, 2026-12-17: "a perfect UI for every
+    // process, like Windows but not the same"): what runs on top with its icon in a tinted circle, the percentage large beside the
+    // speed and the time left, a thick bar, the last minute's speed as a wide chart, how much of how much and the file now, and
+    // Pause and Cancel as buttons that say so.
+    let current = v.current.clone().map(|c| xfer::middle_truncate(&c, 52));
     let totals = v.bytes.map(bytes_text);
-    let pace = [speed, eta].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    let bars = (!v.bars.is_empty()).then(|| {
-        h_flex().h(px(20.)).gap(px(2.)).items_end().children(v.bars.iter().map(|b| {
-            div().w(px(5.)).h(px(20. * b.max(0.07))).rounded(px(1.5)).bg(accent).opacity(0.35 + 0.65 * b)
+    let chart = (!v.bars.is_empty()).then(|| {
+        h_flex().w_full().h(px(34.)).gap(px(2.)).items_end().children(v.bars.iter().map(|b| {
+            div().flex_1().h(px(34. * b.max(0.06))).rounded_t(px(2.)).bg(accent).opacity(0.3 + 0.7 * b)
         }))
     });
+    let big_pct = if v.frac.is_some() { pct.clone() } else { String::new() };
+    let side = if v.paused {
+        vec![t!("Duraklatıldı").to_string()]
+    } else {
+        [speed, eta].into_iter().flatten().collect::<Vec<_>>()
+    };
+    let detail = [totals, current].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let pause_text = {
+        let ops = ops.clone();
+        text_button(("card-pause-text", id), p, if v.paused { t!("Devam et") } else { t!("Duraklat") }, false, move |_, cx| {
+            ops.update(cx, |o, cx| o.toggle_pause(vid, cx))
+        })
+    };
+    let cancel_text = {
+        let ops = ops.clone();
+        text_button(("card-cancel-text", id), p, t!("İptal"), false, move |_, cx| ops.update(cx, |o, cx| o.cancel_op(vid, cx)))
+    };
+    // (the icon buttons the folded card uses are not needed here: the words below stand for them)
+    let _ = (pause, cancel);
     shell
+        .p_4()
+        .gap_3()
         .child(
             h_flex()
-                .gap_2()
+                .gap_3()
                 .items_center()
-                .child(Icon::new(L::LoaderCircle).size(px(14.)).text_color(accent))
+                .child(
+                    div()
+                        .size(px(32.))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(accent.opacity(0.15))
+                        .child(Icon::new(L::LoaderCircle).size(px(16.)).text_color(accent)),
+                )
                 .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_sm().font_weight(FontWeight::SEMIBOLD).child(v.title.clone()))
                 .child(fold),
         )
-        .children(current.map(|c| div().text_xs().text_color(p.text_secondary).overflow_hidden().whitespace_nowrap().child(c)))
-        .child(h_flex().gap_2().items_center().child(div().flex_1().child(bar(p, v.frac, accent, None))).child(div().w(px(36.)).text_xs().text_right().child(pct)))
         .child(
             h_flex()
-                .gap_2()
-                .text_xs()
-                .text_color(p.text_secondary)
-                .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(totals.unwrap_or_default()))
-                .child(div().flex_shrink_0().child(if v.paused { t!("Duraklatıldı").to_string() } else { pace })),
+                .items_end()
+                .gap_3()
+                .child(div().text_size(px(26.)).line_height(px(28.)).font_weight(FontWeight::SEMIBOLD).text_color(accent).child(big_pct))
+                .child(div().flex_1())
+                .child(v_flex().items_end().text_xs().text_color(p.text_secondary).children(side.into_iter().map(|t| div().whitespace_nowrap().child(t)))),
         )
-        .child(h_flex().gap_2().items_end().child(div().flex_1().children(bars)).child(pause).child(cancel))
+        .child(
+            div()
+                .w_full()
+                .h(px(6.))
+                .rounded_full()
+                .bg(p.pressed)
+                .child(div().h_full().rounded_full().bg(accent).w(relative(v.frac.map_or(0.15, |f| f.max(0.02))))),
+        )
+        .children(chart)
+        .child(div().text_xs().text_color(p.text_secondary).overflow_hidden().text_ellipsis().whitespace_nowrap().child(detail))
+        .child(h_flex().gap_2().items_center().child(div().flex_1()).child(pause_text).child(cancel_text))
 }
 
 #[cfg(test)]
