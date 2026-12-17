@@ -721,6 +721,12 @@ impl FolderView {
         if mp.convert && !in_archive && let Some(rows) = convert_rows(items) {
             v.push(Item::sub(t!("Dönüştür"), icon(L::Replace), rows));
         }
+        // DS Filee (the converter add-on, or a copy installed with its own Setup): its donut for these files, for the formats the
+        // built-in converter does not make. Only items on this PC's disks: DS Filee reads them itself.
+        if !in_archive && !items.iter().any(|p| rf_win::ftp::is_remote(p)) && crate::ds_filee::available() {
+            let files = items.to_vec();
+            v.push(Item::action(t!("DS Filee ile dönüştür"), icon(L::ChartPie), move |_, _| crate::ds_filee::convert(files.clone())));
+        }
         // a .torrent file, with HyperDownload installed: downloaded next to it
         if items.len() == 1
             && items[0].extension().is_some_and(|e| e.eq_ignore_ascii_case("torrent"))

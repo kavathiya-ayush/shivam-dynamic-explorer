@@ -133,6 +133,7 @@ fn description(id: &str) -> Option<&'static str> {
         "hyperdownload" => Some(t!("İndirme yöneticisi: bir dosyayı birçok bağlantıyla birden indirir, duraklatılıp kaldığı yerden sürdürülür; torrent ve magnet bağlantılarını da indirir")),
         "hypertask" => Some(t!("Görev yöneticisi: çalışan işlemler, hizmetler ve işlemci, bellek, disk, ağ ve ekran kartı kullanımı")),
         "inalterm" => Some(t!("Terminal: bölünmüş paneller, dosya ağacı, HyperGlass ve Zed temaları")),
+        crate::ds_filee::ID => Some(t!("Dosya dönüştürücü: resimler, belgeler, PDF, ses, video ve e-kitaplar bilgisayarınızda dönüştürülür. Dosyalara sağ tıklayıp \"DS Filee ile dönüştür\" seçin")),
         _ => None,
     }
 }
@@ -627,6 +628,7 @@ fn symbol(id: &str) -> L {
         "hyperdownload" => L::CloudDownload,
         "hypertask" => L::Activity,
         "inalterm" => L::SquareTerminal,
+        crate::ds_filee::ID => L::ChartPie,
         _ => L::Package,
     }
 }
@@ -866,7 +868,13 @@ fn addon_card(info: &AddonInfo, p: &Palette, cx: &mut App) -> AnyElement {
             let program = (id != crate::hyperdownload::ID).then(|| addons::program(&id)).flatten();
             let can_open = program.is_some();
             if let Some(exe) = program {
+                let filee = id == crate::ds_filee::ID;
                 row = row.child(action(SharedString::from(format!("addon-open-{id}")), p, t!("Aç"), !update, move |_, cx| {
+                    // (DS Filee is started with its data folder kept apart from its version folders: `ds_filee`)
+                    if filee {
+                        crate::ds_filee::open();
+                        return;
+                    }
                     // (the add-on takes dsexplorer' theme and language for its first frame: HyperTask's README)
                     let s = cx.global::<crate::settings::Settings>();
                     let theme = match s.theme {

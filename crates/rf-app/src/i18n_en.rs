@@ -1064,6 +1064,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Görev yöneticisi: çalışan işlemler, hizmetler ve işlemci, bellek, disk, ağ ve ekran kartı kullanımı", "Task manager: running processes, services, and CPU, memory, disk, network and graphics card use"),
     ("Terminal: bölünmüş paneller, dosya ağacı, HyperGlass ve Zed temaları", "Terminal: split panes, a file tree, HyperGlass and Zed themes"),
     ("inalterm'de aç", "Open in inalterm"),
+    ("DS Filee ile dönüştür", "Convert with DS Filee"),
+    ("Dosya dönüştürücü: resimler, belgeler, PDF, ses, video ve e-kitaplar bilgisayarınızda dönüştürülür. Dosyalara sağ tıklayıp \"DS Filee ile dönüştür\" seçin", "File converter: pictures, documents, PDFs, audio, video and e-books, converted on your PC. Right-click files and choose \"Convert with DS Filee\""),
     ("Bir dosyaya orta tıklayınca ya da dosyaları sürüklerken geldikleri klasörde bir an durunca biçimler imlecin çevresinde açılır. Bir biçimde uzun durunca dönüştürme ayarları açılır.", "Middle-click a file, or pause for a moment while dragging files over the folder they came from, and their formats open around the pointer. Stay on a format to open its conversion settings."),
     ("Yeni sekmede adres çubuğuna yaz", "Type in the address bar of a new tab"),
     ("Backspace ile üst klasöre git", "Go to the parent folder with Backspace"),

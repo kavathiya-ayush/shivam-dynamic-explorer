@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- The Shivam Dynamic "DS" mark (shivam-dynamic.vercel.app/icon.svg): a navy tile, a cream ring and D, an orange S. -->
+  <rect width="512" height="512" rx="112" fill="#1b3a8c"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="256" cy="256" r="196" stroke="#f1ebe1" stroke-width="10" opacity="0.9"/>
+    <path d="M172 150 H186 A106 106 0 0 1 186 362 H172 Z" stroke="#f1ebe1" stroke-width="30"/>
+    <path d="M341 179 A50 50 0 1 0 300 258 A50 50 0 1 1 259 337" stroke="#1b3a8c" stroke-width="56"/>
+    <path d="M341 179 A50 50 0 1 0 300 258 A50 50 0 1 1 259 337" stroke="#ffae21" stroke-width="30"/>
+  </g>
+</svg>
