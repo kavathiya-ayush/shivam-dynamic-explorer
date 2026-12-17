@@ -907,6 +907,16 @@ impl Preview {
             _ => false,
         };
         if same {
+            // The same file under a new name: only the name is taken (the picture and the details stay). WHY (seen testing, 2026-12-17:
+            // a file renamed Blue.jpg → Navy.jpg kept "Blue.jpg" in the pane): while a rename lands the list gives the new path with
+            // the entry it still has, under the old name (`FolderView::path_of`), and the listing that follows has the same path, size
+            // and time, so it was taken for nothing new and the old name stayed until another item was selected.
+            if let (Some((_, old)), Some((_, new))) = (&mut self.target, target)
+                && old.name != new.name
+            {
+                *old = new;
+                cx.notify();
+            }
             return;
         }
         self.target = target;
