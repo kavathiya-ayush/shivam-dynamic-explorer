@@ -261,17 +261,29 @@ fn pending_expired(since: Option<Instant>, now: Instant) -> bool {
 fn menu_w() -> f32 {
     sized(if crate::settings::compact_menus() { 280. } else { 300. })
 }
-/// The quick bar's button row height: lower with compact menus.
-fn quick_row_h() -> f32 {
-    sized(if crate::settings::compact_menus() { 36. } else { 44. })
+/// How many labelled buttons a row of the quick bar holds: four, so that a word as long as "Properties" fits under its icon in the
+/// menu's width. WHY (the user, 2026-12-17): the bar was a row of bare icons, and people new to it could not tell where Copy and
+/// Paste were; each button now says what it does under its icon, as the rows below do beside theirs.
+const QUICK_COLS: usize = 4;
+/// The quick bar's rows for `n` buttons.
+fn quick_rows(n: usize) -> usize {
+    n.div_ceil(QUICK_COLS).max(1)
+}
+/// The height of one labelled button (icon over its word): lower with compact menus.
+fn quick_tile_h() -> f32 {
+    sized(if crate::settings::compact_menus() { 44. } else { 52. })
+}
+/// The quick bar's buttons, 4 px above and below them.
+fn quick_row_h(n: usize) -> f32 {
+    quick_rows(n) as f32 * quick_tile_h() + 8.
 }
 /// Space below the quick bar's divider, matching an ordinary `Item::Separator`'s bottom half (issue 2664).
 fn quick_sep_bottom(m: &Metrics) -> f32 {
     ((m.sep_h - 1.) / 2.).max(0.)
 }
-/// The quick bar's full height: button row, 1 px divider, and the separator's bottom space.
-fn quick_h(m: &Metrics) -> f32 {
-    quick_row_h() + 1. + quick_sep_bottom(m)
+/// The quick bar's full height for `n` buttons: its rows, 1 px divider, and the separator's bottom space; nothing with none.
+fn quick_h(m: &Metrics, n: usize) -> f32 {
+    if n == 0 { 0. } else { quick_row_h(n) + 1. + quick_sep_bottom(m) }
 }
 /// A measure given at the usual text size, at the one chosen in Settings › Appearance › "Text size", in whole pixels.
 fn sized(v: f32) -> f32 {
@@ -1097,15 +1109,16 @@ pub(crate) fn without_stray_separators(items: Vec<Item>) -> Vec<Item> {
     out
 }
 
-fn level_height(items: &[Item], quick: bool, m: &Metrics) -> f32 {
-    m.pad_y * 2. + if quick { quick_h(m) } else { 0. } + items.iter().map(|i| i.height(m)).sum::<f32>()
+/// `quick`: the quick bar's buttons on top of this level (0: none).
+fn level_height(items: &[Item], quick: usize, m: &Metrics) -> f32 {
+    m.pad_y * 2. + quick_h(m, quick) + items.iter().map(|i| i.height(m)).sum::<f32>()
 }
 
 /// The height a level's own window is opened at: `level_height` counts the content only, but the opaque panel's `border_1`
 /// sits inside that window, so the window needs a pixel more at the top and at the bottom or the border eats into the
 /// padding (issue 1877: the last row's highlight 3 px from the bottom border against 5 px at the sides). The glass
 /// panels have no border and open at `level_height` itself.
-fn popup_height(items: &[Item], quick: bool, m: &Metrics, opaque: bool) -> f32 {
+fn popup_height(items: &[Item], quick: usize, m: &Metrics, opaque: bool) -> f32 {
     level_height(items, quick, m) + if opaque { 2. } else { 0. }
 }
 
@@ -1446,34 +1459,39 @@ impl MenuView {
         cx.stop_propagation();
     }
 
+    /// The quick bar: Cut, Copy, Paste, Rename, Share, Delete, Properties (or Paste and Properties on an empty spot) as buttons with
+    /// their icon over their name, four to a row ([`QUICK_COLS`]). The name is the tooltip's text without its key ("Paste" from
+    /// "Paste  (Ctrl+V)"); the tooltip keeps the key. A row that is not full keeps the columns of the one above it.
     fn render_quick(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let m = liquid::metrics(self.liquid);
-        let explorer_toolbar = self.explorer_context && self.quick.len() >= 4;
-        let mut row = h_flex().h(px(quick_row_h())).px_1().items_center();
-        if explorer_toolbar {
-            row = row.w_full();
-        } else {
-            row = row.gap_1();
-        }
+        let cols = QUICK_COLS.min(self.quick.len()).max(1);
+        let mut rows = v_flex().w_full().py(px(4.)).gap(px(0.));
+        let mut row = h_flex().w_full().gap(px(2.));
         for (i, q) in self.quick.iter().enumerate() {
             let run = q.run.clone();
             let tip = q.tip.clone();
+            let label: SharedString = q.tip.split("  (").next().unwrap_or(&q.tip).trim().to_string().into();
             let icon = q.icon;
             let tint = (!self.original_icons && self.windows_icons).then(|| explorer_icon_color(icon, p.dark)).flatten();
+            let enabled = q.enabled;
             row = row.child(
                 div()
                     .id(("mq", i))
-                    .when(explorer_toolbar, |d| d.flex_1())
-                    .when(!explorer_toolbar, |d| d.w(px(sized(36.))))
-                    .h(px(sized(if crate::settings::compact_menus() { 28. } else { 32. })))
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(quick_tile_h()))
                     .flex()
+                    .flex_col()
                     .items_center()
                     .justify_center()
-                    .rounded(px(4.))
+                    .gap(px(3.))
+                    .px(px(2.))
+                    .rounded(px(6.))
                     .tooltip(move |w, cx| menu_tooltip(tip.clone(), w, cx))
-                    .text_color(if q.enabled { p.text } else { p.text_tertiary })
-                    .when(q.enabled, |d| {
-                        d.hover(|s| s.bg(p.hover))
+                    .text_color(if enabled { p.text } else { p.text_tertiary })
+                    .when(enabled, |d| {
+                        d.cursor_pointer()
+                            .hover(|s| s.bg(p.hover))
                             .active(|s| s.bg(p.pressed))
                             .on_click(cx.listener(move |_, _, window, cx| run_in_main(run.clone(), window, cx)))
                     })
@@ -1483,14 +1501,32 @@ impl MenuView {
                         lucide_menu_icon(icon, true, false, tint)
                     } else {
                         Icon::new(q.icon).size(icon_size()).into_any_element()
-                    }),
+                    })
+                    .child(
+                        div()
+                            .w_full()
+                            .text_center()
+                            .text_size(px(sized(11.)))
+                            .line_height(px(sized(14.)))
+                            .truncate()
+                            .text_color(if enabled { p.text_secondary } else { p.text_tertiary })
+                            .child(label),
+                    ),
             );
-            if explorer_toolbar && i + 1 < self.quick.len() {
-                row = row.child(div().w(px(1.)).h(px(sized(30.))).bg(p.divider));
+            let last = i + 1 == self.quick.len();
+            if (i + 1) % cols == 0 || last {
+                // (the last row, if short, is filled with empty columns so its buttons line up with the row above)
+                if last {
+                    for _ in 0..(cols - 1 - i % cols) {
+                        row = row.child(div().flex_1());
+                    }
+                }
+                rows = rows.child(row);
+                row = h_flex().w_full().gap(px(2.));
             }
         }
         v_flex()
-            .child(row)
+            .child(rows)
             .child(div().h(px(1.)).mx(px(-m.pad_x)).bg(p.divider))
             .child(div().h(px(quick_sep_bottom(&m))))
             .into_any_element()
@@ -1894,7 +1930,7 @@ impl MenuView {
         let max_h = (bottom - ay - 2. * EDGE).max(m.row_h);
         let mut out: Vec<Bounds<Pixels>> = Vec::new();
         for (lv, items) in levels.iter().enumerate() {
-            let quick = lv == 0 && !self.quick.is_empty();
+            let quick = if lv == 0 { self.quick.len() } else { 0 };
             // a bordered panel's border sits outside its content (the in-window fallback) or inside its window (the
             // popups): only the popups need the extra 2 px, and the in-window menus keep `level_height` (issue 1877)
             let bordered = self.bordered() && self.popup.is_some() && std::env::var_os("RF_INWINDOW_MENU").is_none();
@@ -1911,10 +1947,10 @@ impl MenuView {
                     let (px0, py0) = (f32::from(prev.origin.x), f32::from(prev.origin.y));
                     let parent = &levels[lv - 1];
                     let ix = self.open[lv - 1];
-                    let parent_quick = lv == 1 && !self.quick.is_empty();
+                    let parent_quick = if lv == 1 { self.quick.len() } else { 0 };
                     // (a parent that scrolls: where the row is now; the offset is 0 or below)
                     let scrolled = f32::from(self.scroll_of(lv - 1).offset().y);
-                    let row_y = py0 + m.pad_y + if parent_quick { quick_h(&m) } else { 0. } + parent[..ix].iter().map(|i| i.height(&m)).sum::<f32>() + scrolled;
+                    let row_y = py0 + m.pad_y + quick_h(&m, parent_quick) + parent[..ix].iter().map(|i| i.height(&m)).sum::<f32>() + scrolled;
                     let mut x = px0 + self.width() - 2.;
                     if x + self.width() > right - EDGE {
                         x = px0 - self.width() + 2.;
@@ -1948,13 +1984,13 @@ impl MenuView {
     fn render_level(&self, lv: usize, items: &Rc<Vec<Item>>, p: &Palette, max_h: Option<f32>, cx: &mut Context<Self>) -> AnyElement {
         let m = liquid::metrics(self.liquid);
         let quick = lv == 0 && !self.quick.is_empty();
-        let full = level_height(items, quick, &m);
+        let full = level_height(items, if quick { self.quick.len() } else { 0 }, &m);
         // `max_h` is the window's height on the popup path, borders included (see `popup_height`): a level that exactly
         // fills its area is not more than the content, so it must not scroll (issue 1877)
         let bordered = self.bordered() && self.popup.is_some() && std::env::var_os("RF_INWINDOW_MENU").is_none();
         let cap = max_h.map(|mh| mh - if bordered { 2. } else { 0. });
         let scroll = cap.is_some_and(|mh| full > mh + 0.5);
-        let list_max = cap.unwrap_or(full) - 2. * m.pad_y - if quick { quick_h(&m) } else { 0. };
+        let list_max = cap.unwrap_or(full) - 2. * m.pad_y - if quick { quick_h(&m, self.quick.len()) } else { 0. };
         let handle = self.scroll_of(lv);
         let mut list =
             v_flex().id(("menu-list", lv)).relative().when(scroll, |d| d.max_h(px(list_max)).overflow_y_scroll().track_scroll(&handle));
@@ -2174,9 +2210,13 @@ mod tests {
     fn the_classic_menu_keeps_its_measures() {
         let m = metrics(false);
         // 4 px above and below, 32 px rows, 9 px separators: what the menu always was
-        assert_eq!(level_height(&rows(5, 2), false, &m), 8.0 + 5.0 * 32.0 + 2.0 * 9.0);
-        // the quick row of icon buttons sits on top (44 px row + 1 px divider + 4 px bottom separator gap)
-        assert_eq!(level_height(&rows(1, 0), true, &m), 8.0 + 49.0 + 32.0);
+        assert_eq!(level_height(&rows(5, 2), 0, &m), 8.0 + 5.0 * 32.0 + 2.0 * 9.0);
+        // the quick bar sits on top: one row of labelled buttons (52 px, 4 px above and below) + 1 px divider + 4 px bottom
+        // separator gap; seven buttons take two rows of four
+        assert_eq!(level_height(&rows(1, 0), 2, &m), 8.0 + 65.0 + 32.0);
+        assert_eq!(level_height(&rows(1, 0), 7, &m), 8.0 + 117.0 + 32.0);
+        assert_eq!(super::quick_rows(4), 1);
+        assert_eq!(super::quick_rows(5), 2);
     }
 
     #[test]
@@ -2209,7 +2249,7 @@ mod tests {
     #[test]
     fn the_liquid_menu_has_34_px_rows_and_6_px_above_and_below() {
         let m = metrics(true);
-        assert_eq!(level_height(&rows(5, 2), false, &m), 12.0 + 5.0 * 34.0 + 2.0 * 9.0);
+        assert_eq!(level_height(&rows(5, 2), 0, &m), 12.0 + 5.0 * 34.0 + 2.0 * 9.0);
         assert_eq!(Item::Separator.height(&m), 9.0);
         assert_eq!(rows(1, 0)[0].height(&m), 34.0);
     }
@@ -2222,9 +2262,9 @@ mod tests {
     fn a_bordered_popup_opens_two_pixels_taller_than_its_content() {
         for liquid in [false, true] {
             let m = metrics(liquid);
-            assert_eq!(popup_height(&rows(5, 2), false, &m, true), level_height(&rows(5, 2), false, &m) + 2.0);
-            assert_eq!(popup_height(&rows(5, 2), false, &m, false), level_height(&rows(5, 2), false, &m));
-            assert_eq!(popup_height(&rows(1, 0), true, &m, true), level_height(&rows(1, 0), true, &m) + 2.0);
+            assert_eq!(popup_height(&rows(5, 2), 0, &m, true), level_height(&rows(5, 2), 0, &m) + 2.0);
+            assert_eq!(popup_height(&rows(5, 2), 0, &m, false), level_height(&rows(5, 2), 0, &m));
+            assert_eq!(popup_height(&rows(1, 0), 2, &m, true), level_height(&rows(1, 0), 2, &m) + 2.0);
         }
     }
 
@@ -2327,7 +2367,8 @@ mod tests {
     fn quick_bar_height_includes_separator_bottom_gap() {
         let m = super::liquid::metrics(false);
         assert_eq!(super::quick_sep_bottom(&m), (m.sep_h - 1.) / 2.);
-        assert_eq!(super::quick_h(&m), super::quick_row_h() + 1. + (m.sep_h - 1.) / 2.);
+        assert_eq!(super::quick_h(&m, 7), super::quick_row_h(7) + 1. + (m.sep_h - 1.) / 2.);
+        assert_eq!(super::quick_h(&m, 0), 0., "no quick bar, no height");
     }
 
     /// Issues 2115, 2756: a lazy submenu opened while loading degrades after the wait instead of
