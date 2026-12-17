@@ -408,7 +408,8 @@ fn collect(p: &Palette, s: &Settings, cx: &mut App) -> Vec<Found> {
     for (page, _, _) in PAGES {
         let _ = page_parts(page, p, s, cx);
     }
-    COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default()
+    // (a page that is not listed is not found either: DS Explorer's Dock and shell pages, `nav::shown`)
+    COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default().into_iter().filter(|f| nav::shown(f.sub)).collect()
 }
 
 /// The old flat page a sub-page is the home of (`nav::from_old`'s other way): its experimental mark and Ferry's "seen" come from it.
@@ -566,6 +567,12 @@ pub fn open_page(page: Page, cx: &mut App) {
 
 /// Opens a place of Settings. A category with one sub-page opens that sub-page (it has no list of cards).
 pub fn open_place(place: Place, cx: &mut App) {
+    // a page that is not listed (DS Explorer's Dock and shell pages, `nav::shown`; a link or `--settings=dock` still names them)
+    // opens its category instead
+    let place = match place.sub {
+        Some(sub) if !nav::shown(sub) => Place::cat(place.cat),
+        _ => place,
+    };
     let subs = nav::subs(place.cat);
     let place = match place.sub {
         None if subs.len() == 1 => Place::sub(subs[0].sub),
@@ -1734,7 +1741,9 @@ fn run_mode_card(p: &Palette, s: &Settings) -> AnyElement {
             )
     };
     let mut tiles: Vec<AnyElement> = Vec::new();
-    for m in Mode::ALL.into_iter().filter(|m| *m != Mode::Shell || guard.is_some()) {
+    // (DS Explorer is a file explorer only, `installer::EXPLORER_ONLY`: the Dock and the Windows shell are not offered)
+    let offered = |m: &Mode| !(crate::installer::EXPLORER_ONLY && matches!(m, Mode::WithDock | Mode::Shell));
+    for m in Mode::ALL.into_iter().filter(|m| *m != Mode::Shell || guard.is_some()).filter(offered) {
         let (id, icon, line) = match m {
             Mode::Beside => ("run-mode-beside", L::AppWindow, t!("Yalnızca uygulama")),
             Mode::Instead => ("run-mode-instead", L::FolderOpen, t!("Klasörler ve Win+E DS Explorer'ta")),
@@ -5462,7 +5471,8 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         )),
         switch("dl-pictures-open", p, po, move |_, cx| settings::update(cx, |s| s.look_pictures_open = !po)),
     ));
-    v.push(card(
+    // (not offered in DS Explorer, a file explorer only: `installer::EXPLORER_ONLY`)
+    if !crate::installer::EXPLORER_ONLY { v.push(card(
         p,
         L::Monitor,
         t!("Explorer ve masaüstünde de Boşluk ile önizle"),
@@ -5479,7 +5489,7 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 crate::look::ipc::send(crate::look::ipc::Msg::Wake, true);
             }
         }),
-    ));
+    )); }
     if l.look_system_wide && !l.look_ignore_quicklook && crate::look::system::quicklook_running() {
         v.push(card(
             p,
@@ -5948,7 +5958,8 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     part_at(out.len(), Sub::Integration);
     // (not in the Store edition: Winlogon would have to start the guard from the package's folder, which changes with every Store
     // update, and a sign-in whose shell is gone falls back to Explorer only through that same guard)
-    if let Some(guard) = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)).filter(|_| !rf_win::package::is_packaged()) {
+    // (nor in DS Explorer, a file explorer only: `installer::EXPLORER_ONLY`)
+    if let Some(guard) = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)).filter(|_| !rf_win::package::is_packaged() && !crate::installer::EXPLORER_ONLY) {
         let on = rf_win::shell_switch::is_on(&guard);
         out.push(card(
             p,
@@ -5993,6 +6004,13 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     part_at(out.len(), Sub::FilesArchives);
     out.extend(archives);
     part_at(out.len(), Sub::Integration);
+    // (DS Explorer is a file explorer only, `installer::EXPLORER_ONLY`: it is not put into other programs, so this group is taken
+    // off again below)
+    let dialogs_from = out.len();
+    if crate::installer::EXPLORER_ONLY {
+        // (and the search notes its rows under a page that is not listed, so it does not find them: `collect`)
+        note_as(Sub::Desktop);
+    }
     // other apps' Open / Save / folder dialogs show dsexplorer (needs dsexplorer_dialog.dll)
     out.push(card(
         p,
@@ -6103,6 +6121,9 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             },
             cx,
         ));
+    }
+    if crate::installer::EXPLORER_ONLY {
+        out.truncate(dialogs_from);
     }
     part_at(out.len(), Sub::ContextMenu);
     out.extend([

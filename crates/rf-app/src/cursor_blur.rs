@@ -66,7 +66,8 @@ pub fn params(s: &Settings) -> Params {
 /// Settings changed (or were loaded): the helper runs with these settings exactly while the switch is on and this process owns it.
 pub fn sync(s: &Settings) {
     // (the helper also draws the shaken pointer: it runs for either switch)
-    let want = ((s.cursor_blur || s.cursor_shake) && owner(s)).then(|| params(s));
+    // (DS Explorer is a file explorer only: nothing drawn over other programs)
+    let want = ((s.cursor_blur || s.cursor_shake) && owner(s) && !crate::installer::EXPLORER_ONLY).then(|| params(s));
     // (called at every settings change, most of them about something else)
     static LAST: Mutex<Option<Params>> = Mutex::new(None);
     {

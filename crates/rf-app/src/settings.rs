@@ -2695,6 +2695,9 @@ impl Settings {
         // Taken before the migration, so a migrated value counts as this process's change and is written.
         *BASELINE.lock() = toml::Table::try_from(&s).ok();
         s.migrate();
+        if crate::installer::EXPLORER_ONLY {
+            s.keep_to_the_file_explorer();
+        }
         s.apply_side_effects();
         s
     }
@@ -2717,6 +2720,9 @@ impl Settings {
         };
         let file = toml::Table::try_from(&s).unwrap_or_default();
         s.migrate();
+        if crate::installer::EXPLORER_ONLY {
+            s.keep_to_the_file_explorer();
+        }
         Some((s, file))
     }
 
@@ -2795,6 +2801,19 @@ impl Settings {
             self.seasonal_decor = false;
             self.seasonal_reset_done = true;
         }
+    }
+
+    /// DS Explorer is a file explorer only: nothing of it runs in the rest of Windows. Held off at every load, so a file from an
+    /// older version that had one on (or a value written by hand) turns it off: the Dock with everything its one switch brings (the
+    /// desktop over Explorer's, the tray host, the Windows key and Alt+Tab hooks, Explorer's hidden taskbar), the pointer effects
+    /// drawn over every program (HyperMouse) and the global shortcut that opens HyperSearch over any window. The settings pages of
+    /// these are not listed (`settings_nav::shown`). Done where the file is loaded ([`Settings::load`], [`Settings::load_followed`]),
+    /// after [`Settings::migrate`], which stays the original project's upgrade of old files.
+    pub fn keep_to_the_file_explorer(&mut self) {
+        self.dock_enabled = false;
+        self.cursor_blur = false;
+        self.cursor_shake = false;
+        self.quick_search = false;
     }
 
     /// Field by field: a value this version doesn't understand (a newer build's theme, a

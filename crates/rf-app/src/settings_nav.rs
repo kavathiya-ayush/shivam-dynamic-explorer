@@ -88,7 +88,8 @@ pub const CATS: [(Cat, L, &str); 12] = [
     (Cat::ContextMenu, L::Menu, "Sağ tık menüsü"),
     (Cat::Input, L::Keyboard, "Klavye ve fare"),
     (Cat::Search, L::Search, "Arama"),
-    (Cat::Shell, L::PanelBottom, "Dock ve kabuk"),
+    // (named for what it holds in DS Explorer, a file explorer only: the Dock's pages are not listed, `shown`)
+    (Cat::Shell, L::AppWindow, "Windows ile bütünleşme"),
     (Cat::Look, L::Eye, "DirectLook"),
     (Cat::Addons, L::Package, "Eklentiler"),
     (Cat::Advanced, L::Wrench, "Gelişmiş"),
@@ -185,9 +186,18 @@ pub fn cat_of(sub: Sub) -> Cat {
     info(sub).cat
 }
 
-/// A category's sub-pages that are ready, in order.
+/// A category's sub-pages that are ready and shown, in order.
 pub fn subs(cat: Cat) -> Vec<&'static SubInfo> {
-    SUBS.iter().filter(|i| i.cat == cat && i.ready).collect()
+    SUBS.iter().filter(|i| i.cat == cat && i.ready && shown(i.sub)).collect()
+}
+
+/// Whether a sub-page is listed. DS Explorer is a file explorer only (`installer::EXPLORER_ONLY`): the pages of what would run in
+/// the rest of Windows are not, the Dock's four (taskbar, Start, tray, clock), the desktop drawn over Explorer's, HyperMouse (the
+/// pointer over every program) and HyperSearch (a shortcut that opens over any window). Their switches are held off anyway
+/// (`Settings::keep_to_the_file_explorer`). Windows integration stays: the default file manager is the file explorer's own.
+pub fn shown(sub: Sub) -> bool {
+    !(crate::installer::EXPLORER_ONLY
+        && matches!(sub, Sub::DockGeneral | Sub::DockLeft | Sub::DockMiddle | Sub::DockRight | Sub::Desktop | Sub::HyperMouse | Sub::HyperSearch))
 }
 
 /// Where Settings stands: a category, and in it a sub-page or (`None`) the category's list of cards.

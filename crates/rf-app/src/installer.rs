@@ -62,7 +62,10 @@ pub fn startup() {
         .set_auto_apply_on_startup(applies_update_at_start(first.as_deref(), rf_win::package::is_packaged(), pending.as_deref(), dismissed.as_deref()))
         .on_after_install_fast_callback(|_| {
             after_install_or_update();
-            dialogs_on_by_default();
+            // (DS Explorer is a file explorer only: it is not put into other programs' Open / Save dialogs)
+            if !EXPLORER_ONLY {
+                dialogs_on_by_default();
+            }
         })
         .on_after_update_fast_callback(|_| after_install_or_update())
         .on_before_uninstall_fast_callback(|_| before_uninstall())
@@ -80,14 +83,39 @@ fn after_install_or_update() {
     if rf_win::dialogs::starts_with_windows() {
         let _ = rf_win::dialogs::set_start_with_windows(&me, true);
     }
-    if rf_win::dialogs::starts_with_windows_as("DirectLook") {
-        let _ = rf_win::dialogs::set_start_with_windows_as("DirectLook", &me.with_file_name("directlook.exe"), &["--background"], true);
+    if EXPLORER_ONLY {
+        leave_the_rest_of_windows();
+    } else {
+        if rf_win::dialogs::starts_with_windows_as("DirectLook") {
+            let _ = rf_win::dialogs::set_start_with_windows_as("DirectLook", &me.with_file_name("directlook.exe"), &["--background"], true);
+        }
+        let _ = crate::dialog_registration(crate::DialogReg::Follow);
     }
-    let _ = crate::dialog_registration(crate::DialogReg::Follow);
     // the icon the user chose for dsexplorer' shortcuts (the update wrote them with the default)
     if let Some(icon) = crate::settings::Settings::load().app_icon {
         rf_win::shell::ensure_com();
         rf_win::app_icon::apply(Some(&icon));
+    }
+}
+
+/// DS Explorer is a file explorer only ([`EXPLORER_ONLY`]): what an older version (or the original project's settings) changed
+/// outside the file explorer goes back at the install and at every update, as the uninstall takes it back. The Windows shell goes
+/// back to Explorer (and Explorer is started when this session had none), the Open / Save dialogs of other programs are Windows'
+/// own again, DirectLook no longer starts at sign-in to catch Space in Explorer and on the desktop, and Explorer's taskbar auto-hide
+/// gets the user's own value back if the Dock had turned it on. The default file manager and the start at sign-in stay: both are
+/// the file explorer's.
+fn leave_the_rest_of_windows() {
+    if rf_win::shell_switch::undo_for_uninstall() {
+        log::info!("explorer only: the Windows shell was given back to Explorer");
+    }
+    if rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES) {
+        let _ = rf_win::dialog_reg::disable(rf_win::dialog_reg::CLASSES);
+    }
+    if rf_win::dialogs::starts_with_windows_as("DirectLook") {
+        let _ = rf_win::dialogs::set_start_with_windows_as("DirectLook", Path::new(""), &[], false);
+    }
+    if let Some(dir) = crate::settings::path().and_then(|p| p.parent().map(Path::to_path_buf)) {
+        rf_win::taskbar_autohide::release(&dir);
     }
 }
 
@@ -591,6 +619,11 @@ pub const DONATE: &str = "https://shivam-dynamic.vercel.app";
 /// The "buy me a coffee" strip and its About row are off in DS Explorer: its messages speak in the original author's name.
 pub const DONATE_ENABLED: bool = false;
 
+/// DS Explorer is a file explorer and nothing else: it never takes over the taskbar, the desktop, the Windows shell, the Windows
+/// key, the pointer or other programs' Open / Save dialogs, and Space previews only inside its own windows. The original project's
+/// Dock and shell parts stay in the code but can't be turned on (`Settings::keep_to_the_file_explorer`, `settings_nav::shown`).
+pub const EXPLORER_ONLY: bool = true;
+
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
 /// The "buy me a coffee" strip: after two weeks and 40 starts, then again some weeks after each
@@ -644,7 +677,7 @@ fn asks_at_first_start(portable: bool, already_default: bool) -> bool {
 fn ask_default_fm() -> bool {
     rf_win::single_instance::ask_yes_no(
         "DS Explorer",
-        crate::t!("DS Explorer varsayılan dosya gezgininiz olsun mu?\n\nKlasörler, Win+E, Bu Bilgisayar, Geri Dönüşüm Kutusu ve başka programların ya da Başlat aramasının açtığı Gezgin pencereleri DS Explorer'da açılır.\n\nBunu istediğiniz zaman Ayarlar › Gelişmiş'ten değiştirebilirsiniz."),
+        crate::t!("DS Explorer varsayılan dosya gezgininiz olsun mu?\n\nKlasörler, Win+E, Bu Bilgisayar, Geri Dönüşüm Kutusu ve başka programların ya da Başlat aramasının açtığı Gezgin pencereleri DS Explorer'da açılır. DS Explorer Windows ile başlar ve arka planda bekler, böylece bilgisayarı her açtığınızda klasörler hemen açılır.\n\nDS Explorer yalnızca dosya gezgininin yerini alır: görev çubuğu, masaüstü ve Windows'un geri kalanı değişmez.\n\nBunu istediğiniz zaman Ayarlar › Gelişmiş'ten değiştirebilirsiniz."),
     )
 }
 
@@ -663,10 +696,17 @@ fn first_start_defaults(cx: &mut gpui_kit::App) {
             let _ = tx.send(false);
             return;
         }
-        let Ok(exe) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e).display().to_string()) else {
+        let Ok(me) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) else {
             let _ = tx.send(false);
             return;
         };
+        let exe = me.display().to_string();
+        // the same yes starts DS Explorer at every sign-in, with no window, so that after a restart Win+E and folders open in it at
+        // once without the user starting it (the one permission is asked once; "Start with Windows" in Settings › General turns
+        // it off)
+        if let Err(e) = rf_win::dialogs::set_start_with_windows(&me, true) {
+            log::warn!("first start: start with Windows: {e}");
+        }
         let mut r = rf_win::default_fm::enable(&exe, classes);
         if r.is_ok() && rf_win::default_fm::other_folder_handler(classes).is_some() {
             r = rf_win::default_fm::take_over_folders(&exe, classes);
@@ -681,7 +721,13 @@ fn first_start_defaults(cx: &mut gpui_kit::App) {
     cx.spawn(async move |cx| {
         if rx.await.unwrap_or(false) {
             log::warn!("first start: DS Explorer is the file manager (the user said yes)");
-            let _ = cx.update(|cx| crate::settings::update(cx, |s| s.catch_explorer_windows = true));
+            // (and it waits in the background when its last window closes: what "Instead of Explorer" in Settings sets, `run_mode`)
+            let _ = cx.update(|cx| {
+                crate::settings::update(cx, |s| {
+                    s.catch_explorer_windows = true;
+                    s.run_in_background = true;
+                })
+            });
         }
     })
     .detach();

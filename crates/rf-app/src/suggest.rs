@@ -67,7 +67,8 @@ fn settled(t: Tip, s: &Settings, f: &Facts) -> bool {
             Tip::CatchExplorer => s.catch_explorer_windows,
             Tip::Archives => s.quick_setup_clicked.iter().any(|k| k == "archives"),
             Tip::Admin => f.admin,
-            Tip::Dock => s.dock_enabled,
+            // (DS Explorer is a file explorer only, `installer::EXPLORER_ONLY`: the Dock is never offered)
+            Tip::Dock => s.dock_enabled || crate::installer::EXPLORER_ONLY,
             Tip::Background => s.run_in_background,
         }
 }
@@ -156,8 +157,7 @@ mod tests {
         assert_eq!(due(&used_for(2, 5), &f), Some(Tip::CatchExplorer), "folders open here: the Explorer windows next");
         let mut s = used_for(3, 12);
         s.catch_explorer_windows = true;
-        assert_eq!(due(&s, &f), Some(Tip::Dock));
-        s.dock_enabled = true;
+        // (DS Explorer is a file explorer only: no Dock tip after these)
         assert_eq!(due(&s, &f), None, "everything is on");
     }
 
@@ -167,7 +167,8 @@ mod tests {
         assert_eq!(due(&s, &at(NOW)), Some(Tip::FileManager));
         answered(Tip::FileManager, &mut s, NOW);
         assert_eq!(due(&s, &at(NOW + DAY_MS / 2)), None, "one a day");
-        assert_eq!(due(&s, &at(NOW + DAY_MS)), Some(Tip::Dock), "the file manager is not offered again");
+        // (DS Explorer is a file explorer only: the Dock, which came next, is never offered)
+        assert_eq!(due(&s, &at(NOW + DAY_MS)), None, "the file manager is not offered again");
     }
 
     #[test]
@@ -316,7 +317,9 @@ impl Item {
     /// Shown at all: the dialogs need their DLL beside the program, the administrator switch a feature that uses it.
     fn offered(self, n: &Now) -> bool {
         match self {
-            Item::Dialogs => n.has_dialog_dll || n.dialogs,
+            // (DS Explorer is a file explorer only, `installer::EXPLORER_ONLY`: not put into other programs, no Dock)
+            Item::Dialogs => (n.has_dialog_dll || n.dialogs) && !crate::installer::EXPLORER_ONLY,
+            Item::Dock => !crate::installer::EXPLORER_ONLY,
             Item::Admin => crate::admin_helper::OFFERED || n.admin,
             _ => true,
         }

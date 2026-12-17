@@ -96,7 +96,8 @@ pub fn sync(s: &Settings) {
     if !hotkey_owner() {
         return;
     }
-    let want = s.quick_search.then(|| s.quick_search_keys.clone()).filter(|k| !k.trim().is_empty());
+    // (DS Explorer is a file explorer only: no shortcut that opens over every other window)
+    let want = (s.quick_search && !crate::installer::EXPLORER_ONLY).then(|| s.quick_search_keys.clone()).filter(|k| !k.trim().is_empty());
     let mut held = HELD.lock().unwrap();
     // (a shortcut another app held is tried again: that app may have let it go)
     if held.as_ref().is_some_and(|(k, e)| *k == want && e.is_none()) {

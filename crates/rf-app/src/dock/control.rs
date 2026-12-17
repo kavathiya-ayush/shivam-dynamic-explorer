@@ -326,7 +326,8 @@ pub fn sync_process(s: &Settings) {
             running = wait_until_running(started);
         }
     }
-    match plan(s.dock_enabled, running) {
+    // (DS Explorer is a file explorer only: the dock is never wanted; one an older version started is stopped here)
+    match plan(s.dock_enabled && !crate::installer::EXPLORER_ONLY, running) {
         // dsexplorer is this session's shell: its guard's host runs the dock. A dock started here would be met by that host, which
         // leaves to it, and the guard would count that as a crash (2026-12-11, after an update had ended the guard).
         Step::Start if shell_owns_the_dock(shell_switch_on(), rf_win::shell_switch::explorer_is_shell()) => {
@@ -417,7 +418,7 @@ pub fn stop_now() -> bool {
 /// with Explorer up since 16:23:38 and the bottom of the screen empty all that time. Costs the read of the settings file, one look
 /// for the dock's pipe and one process start; blocks for none of them longer than a moment. Returns whether a dock was started here.
 pub fn start_early(s: &Settings) -> bool {
-    if !s.dock_enabled || crate::background::side_process() || disabled_by_environment() {
+    if !s.dock_enabled || crate::installer::EXPLORER_ONLY || crate::background::side_process() || disabled_by_environment() {
         return false;
     }
     if shell_owns_the_dock(shell_switch_on(), rf_win::shell_switch::explorer_is_shell()) {
@@ -543,7 +544,8 @@ pub fn tell_main_app(s: &Settings) {
 
 /// At the start of the main dsexplorer: starts the dock when the setting is on (off the UI thread).
 pub fn start_if_wanted(s: &Settings) {
-    if !s.dock_enabled || crate::background::side_process() || disabled_by_environment() {
+    // (DS Explorer is a file explorer only: the sync runs anyway, to stop a dock an older version left running)
+    if (!s.dock_enabled && !crate::installer::EXPLORER_ONLY) || crate::background::side_process() || disabled_by_environment() {
         return;
     }
     let s = s.clone();

@@ -100,6 +100,10 @@ impl LookSettings {
     pub fn load() -> LookSettings {
         let Some(p) = path() else { return LookSettings::default() };
         let mut s = LookSettings::load_from(&p);
+        // DS Explorer is a file explorer only: Space previews in its own windows, never through a hook in Explorer and on the desktop
+        if crate::installer::EXPLORER_ONLY {
+            s.look_system_wide = false;
+        }
         // Keep on top is off by default now, as Quick Look on the Mac goes behind when another app comes forward. A file from before had it on by default for everyone: it is turned off once; turned on
         // again after that, it stays on.
         if !s.look_topmost_settled {
