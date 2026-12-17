@@ -5977,7 +5977,9 @@ impl Workspace {
         let live_query = self.search.read(cx).value().to_string();
         let active_query: Option<String> = match &loc {
             Location::Search { query, .. } => Some(query.clone()),
-            _ => (!live_query.is_empty()).then_some(live_query),
+            // (only while the list is filtered by it: Back out of a search's results left the box's text, and the chip stayed on a
+            // folder shown whole, seen testing on 2026-12-17)
+            _ => (!live_query.is_empty() && !tab.filter.query.is_empty()).then_some(live_query),
         };
 
         let suggestions = if self.search_mode { self.render_search_history(p, cx) } else { self.render_suggestions(p, cx) };
