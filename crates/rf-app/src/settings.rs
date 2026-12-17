@@ -3269,10 +3269,9 @@ pub fn update_live(cx: &mut App, f: impl FnOnce(&mut Settings)) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn restoring_defaults_keeps_what_the_person_made() {
+        use super::{Lang, Settings, ThemePref};
         let mut s = Settings::default();
         s.show_hidden = !s.show_hidden;
         s.theme = ThemePref::Dark;
