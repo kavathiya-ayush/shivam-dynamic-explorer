@@ -4,10 +4,5 @@
 .superpowers/
 /notes/
 /rustyfilescom/
-/macos/.build/
-/macos/build/
-/macos/Sources/RustyFiles/Generated/
-/macos/Sources/rf_macFFI/include/
-/crates/rf-mac/target/
 /.agent-screenshots/
 dist-download/

@@ -29,11 +29,10 @@ Short rules for a tool that writes code here (and for the person driving it). Th
 ## The code
 
 - **Layout.** `crates/rf-app` is the interface (GPUI), `rf-win` everything that talks to Windows,
-  `rf-core`, `rf-archive` and `rf-nearby` are shared with the macOS app, `rf-dialog` is the DLL that
+  `rf-core`, `rf-archive` and `rf-nearby` the shared parts underneath, `rf-dialog` is the DLL that
   runs inside other programs for Open/Save, `rf-shellguard` watches the Explorer replacement,
-  `rf-convert` is the converter's core (pure Rust: what turns into what, and the writing). The
-  macOS app (`macos/`, `crates/rf-mac`) is outside the Windows workspace and builds on a Mac only:
-  if you change a public type in a shared crate, search `crates/rf-mac` for its uses.
+  `rf-convert` is the converter's core (pure Rust: what turns into what, and the writing). DS Explorer
+  is for Windows only: the original project's macOS app is not part of it.
 - **Nothing waits on the interface thread.** Disk, shell and network calls run on a background
   executor; a slow or failing part must not freeze or take down another one.
 - **Comments say why**, in plain English, with the issue number, the way the code around them does.

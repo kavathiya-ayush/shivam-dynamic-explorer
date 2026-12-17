@@ -27,8 +27,7 @@ $env:DSEXPLORER_CONFIG_DIR = "$env:TEMP\rf-test"; $env:DSEXPLORER_MULTI_INSTANCE
 cargo run -p rf-app --bin dsexplorer -- C:\some\folder
 ```
 
-The macOS app (`macos/`, `crates/rf-mac`) is built on a Mac only; it is not part of the Windows
-workspace.
+DS Explorer is for Windows only; the original project's macOS app is not part of it.
 
 ## Pull requests
 
