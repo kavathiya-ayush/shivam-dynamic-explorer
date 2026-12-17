@@ -38,8 +38,9 @@ How DS Explorer is sold and how a copy knows it is paid for. Written before the 
    whose HMAC signature is checked, or by the server asking Razorpay's API about the order. Never
    because the buyer's browser says "paid". Each order makes at most one license (the order id is
    unique in the table), so a webhook sent twice changes nothing.
-4. **Keys cannot be guessed.** A license key is 25 random characters (125 bits) with a check letter:
-   `DSX-7KQ2M-W9TXR-…`. The server stores only a keyed hash of it (HMAC with a server pepper), so even a
+4. **Keys cannot be guessed.** A license key is 24 random characters of Crockford's base32 (120 bits)
+   and a check character, `DSX-7KQ2M-W9TXR-4HJBN-0PZ5C-V8DEx`: the check is the sum of each
+   character's value times its place (1 to 24), modulo 32, so a mistyped key is caught in the app. The server stores only a keyed hash of it (HMAC with a server pepper), so even a
    copy of the database does not reveal working keys. The activation endpoint is rate-limited per
    address and per key.
 5. **Turning the clock back does not help.** Every lease carries the server's own time. A clock earlier
@@ -52,9 +53,10 @@ How DS Explorer is sold and how a copy knows it is paid for. Written before the 
    quietly in the background (once a day when online). A refunded, revoked or moved license stops
    being renewed and ends within 14 days, without the app having to obey a "revoked" setting that
    could simply be edited back.
-8. **The PC's identity is not a 32-bit MD5.** The device id is SHA-256 over Windows' `MachineGuid` and
-   the firmware's SMBIOS system UUID (read through `GetSystemFirmwareTable`; `wmic`, which ReconX uses,
-   is removed from current Windows 11). The server keeps only a keyed hash of it.
+8. **The PC's identity is not a 32-bit MD5.** The device id is SHA-256 over Windows' `MachineGuid`,
+   which stays the same until Windows is installed again (`wmic`, which ReconX uses, is removed from
+   current Windows 11). A reinstalled Windows counts as a new PC and the license is moved to it. The
+   server keeps only a keyed hash of the id.
 
 ## The lease
 
@@ -70,9 +72,13 @@ payload: { "v":1, "kid":"2026a", "lic":"L_…", "plan":"team", "months":12, "sea
 
 The app accepts a lease when the signature matches one of its embedded public keys (`kid` allows a new
 key pair later without breaking old copies), `dev` is this PC, and now is between `iat` (less a day of
-clock slack) and `lease_exp`. It is stored as a plain file in the app's local data folder: it is
-signed, so changing it only breaks it. The trial start and the latest time seen are kept with Windows
-DPAPI (encrypted for this Windows user) and also in the registry, and the later of the two wins.
+clock slack) and `lease_exp`. The signature covers the first part exactly as written (the base64url
+text), so the server and the app never have to agree on how JSON is laid out. The lease is kept in
+`license.json` in the app's local data folder: it is signed, so changing it only breaks it. The trial
+start and the latest time seen are kept there and also under `HKCU\Software\DS Explorer\License`; the
+earlier start and the later time win, so deleting one of the two gives nothing. Someone who deletes
+both on a PC that never goes online gets a new local trial: the server's record of the device is the
+real guard, and a PC that is online gets its first trial date back from it.
 
 ## Server endpoints
 
@@ -109,6 +115,17 @@ DS Explorer's source is public (MIT, as the original). Anyone who builds it from
 check. The license protects the official, signed builds that people download and update, which is
 where buyers are; it is not meant to stop a programmer. Code signing (the SignPath setup in
 `.signpath/`, or a certificate) makes the official build the one Windows trusts.
+
+## Where it stands
+
+The app's side is built (`crates/rf-app/src/license.rs`, `rf_win::device`, Settings › About › License)
+with `LIVE = false`: until the server and the shop are live, every copy has everything, makes no
+license request, and the About page says licenses are coming. Turning `LIVE` on is the last step,
+after the server is tested against a real lease.
+
+The real key pair (`kid` "2026a") was made on the owner's PC; its public half is in `license.rs` and
+its private half is in a file in the owner's Documents folder, to go into Vercel as
+`LICENSE_PRIVATE_KEY` and into a password manager. It is not in any repository.
 
 ## Building it
 

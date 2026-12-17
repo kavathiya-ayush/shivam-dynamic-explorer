@@ -22,6 +22,7 @@ pub mod vfiles;
 pub mod complete;
 pub mod ctxmenu;
 pub mod cursor_blur;
+pub mod device;
 pub mod extpin;
 pub mod memory;
 pub mod menu_theme;

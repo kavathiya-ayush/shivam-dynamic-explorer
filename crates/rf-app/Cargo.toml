@@ -20,6 +20,8 @@ path = "src/bin/directlook.rs"
 # (3.5 only: ureq 3.6 makes rustls use aws-lc-rs, a C library built with cmake, which the ARM64 build cannot assume)
 ureq = { version = "~3.5", features = ["socks-proxy"] }
 sha2.workspace = true
+# checks the license server's signed leases (already in the build through russh; no new crate)
+ed25519-dalek = { version = "3", default-features = false }
 rf-core.workspace = true
 # the Open/Save dialog request types (the DLL itself is a separate build output)
 rf-dialog = { path = "../rf-dialog" }

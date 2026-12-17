@@ -6477,7 +6477,89 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         ),
     ];
     // (after the update card: the wordmark, the version, the update card)
+    let after_updates = 3 + own_updates.len();
     v.splice(3..3, own_updates);
+    v.splice(after_updates..after_updates, license_section(p));
+    v
+}
+
+/// Settings › About: the license (docs/design/license.md): what this PC has, and buying, a key, or giving the PC's place back.
+/// While licenses are not in force ([`crate::license::LIVE`]) only a line that says so.
+fn license_section(p: &Palette) -> Vec<AnyElement> {
+    use crate::license::{self, Status};
+    let mut v = vec![section(p, t!("Lisans"))];
+    if !license::LIVE {
+        v.push(card(p, L::BadgeCheck, t!("DS Explorer şimdilik ücretsiz"), Some(t!("Lisanslar yakında geliyor. O zamana kadar her özellik herkese açık.")), div().into_any_element()));
+        return v;
+    }
+    let date = |ts: i64| {
+        chrono::DateTime::from_timestamp(ts, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()).unwrap_or_default()
+    };
+    let (title, desc): (String, String) = match license::current() {
+        Status::Trial { days_left } => (
+            format!("{} {days_left}", t!("Deneme sürümü, kalan gün:")),
+            t!("Deneme süresince her özellik açık. Süre bitince dosyalarınız ve temel işlemler çalışmaya devam eder; ek özellikler için lisans gerekir.").to_string(),
+        ),
+        Status::TrialOver => (
+            t!("Deneme süresi bitti").to_string(),
+            t!("Gezinme, açma, kopyalama ve diğer temel işlemler çalışmaya devam eder. Hızlı kopyalama, dönüştürücü ve diğer ek özellikler için bir lisans alın.").to_string(),
+        ),
+        Status::Active { plan, seats, until } => (
+            if plan == "team" { format!("{} · {seats} {}", t!("Ekip lisansı"), t!("bilgisayar")) } else { t!("Lisanslı").to_string() },
+            format!("{} {}", t!("Geçerlilik sonu:"), date(until)),
+        ),
+        Status::Expired { until } => (
+            t!("Lisansın süresi doldu").to_string(),
+            format!("{} {}. {}", t!("Bitiş tarihi:"), date(until), t!("Yenilemek için web sitesini açın.")),
+        ),
+        Status::NeedsCheck => (
+            t!("Lisans denetlenmeli").to_string(),
+            t!("DS Explorer 14 gündür lisans sunucusuna ulaşamadı. İnternete bağlanınca lisans kendiliğinden yenilenir.").to_string(),
+        ),
+        Status::ClockBack => (
+            t!("Bilgisayarın saati geri alınmış").to_string(),
+            t!("Windows'un tarih ve saatini düzeltin; lisans bundan sonra yeniden denetlenir.").to_string(),
+        ),
+    };
+    let control = if license::busy() {
+        div().text_sm().text_color(p.text_secondary).child(t!("Lisans sunucusuyla konuşuluyor…")).into_any_element()
+    } else if license::key().is_some() {
+        h_flex()
+            .gap_2()
+            .child(button("lic-pcs", p, t!("Bilgisayarları yönet"), |_, _| open_url(license::ACCOUNT_URL)))
+            .child(button("lic-remove", p, t!("Bu bilgisayarı kaldır"), |window, cx| {
+                license::deactivate(cx);
+                window.refresh();
+            }))
+            .into_any_element()
+    } else {
+        h_flex()
+            .gap_2()
+            .child(button("lic-buy", p, t!("Lisans al"), |_, _| open_url(license::SHOP_URL)))
+            .child(button("lic-paste", p, t!("Anahtarı yapıştır"), |window, cx| {
+                license::activate_from_clipboard(cx);
+                window.refresh();
+            }))
+            .into_any_element()
+    };
+    v.push(card(p, L::BadgeCheck, &title, Some(&desc), control));
+    if let Some(key) = license::key() {
+        // (the last group only: a key on a screen share or a screenshot is not given away)
+        let shown = format!("DSX-•••••-•••••-•••••-•••••-{}", key.rsplit('-').next().unwrap_or(""));
+        v.push(card(p, L::ShieldCheck, t!("Lisans anahtarı"), Some(&shown), div().into_any_element()));
+    } else {
+        v.push(
+            div()
+                .px_1()
+                .text_xs()
+                .text_color(p.text_secondary)
+                .child(t!("Satın aldıktan sonra e-postadaki DSX- ile başlayan anahtarı kopyalayın ve Anahtarı yapıştır'a basın."))
+                .into_any_element(),
+        );
+    }
+    if let Some(msg) = license::message() {
+        v.push(div().px_1().text_sm().text_color(p.danger).child(msg).into_any_element());
+    }
     v
 }
 

@@ -70,6 +70,7 @@ mod image_cache;
 pub mod video_thumb;
 mod video_thumb_helper;
 mod installer;
+mod license;
 mod open_rules_page;
 mod ops;
 mod multi_rename;
@@ -1453,6 +1454,8 @@ pub fn main() {
         // updates from GitHub Releases (installed copies only)
         installer::set_beta_updates(cx.global::<settings::Settings>().beta_updates);
         installer::spawn_checks(cx, |cx| cx.refresh_windows());
+        // the license: the first start written down, the lease renewed (in the background; nothing while licenses are not in force)
+        license::start(cx);
         // add-on updates: looked for in the background, offered in the status bar (or installed, when the user wants that)
         if !bar_preview {
             addons_page::start_checks(cx);
