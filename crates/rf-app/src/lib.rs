@@ -1413,6 +1413,7 @@ pub fn main() {
             None if background_start => {
                 start_mark("started in the background");
                 fast_start::remember(cx);
+                ds_filee::start_with_app(cx);
             }
             None => {
                 installer::count_start(cx);
@@ -1428,6 +1429,7 @@ pub fn main() {
                 fast_start::remember(cx);
                 // a copy or move cut off last time: ask to carry it on
                 status_center::offer_resume(cx);
+                ds_filee::start_with_app(cx);
             }
         }
         if snip_only {

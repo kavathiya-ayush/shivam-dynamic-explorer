@@ -270,6 +270,9 @@ fn update_now(info: AddonInfo, cx: &mut App) {
 
 fn install(info: AddonInfo, cx: &mut App) {
     let id = info.id.clone();
+    // (a first install, not an update: only then does DS Filee's start with DS Explorer switch on, so that an update never turns
+    // back on what the user turned off)
+    let first_install = addons::installed(&id).is_none();
     let done = Arc::new(AtomicU64::new(0));
     let cancel = Arc::new(AtomicBool::new(false));
     let total = info.file().map_or(0, |f| f.size);
@@ -303,6 +306,12 @@ fn install(info: AddonInfo, cx: &mut App) {
             if got.is_ok() {
                 if let Ok(mut w) = WAITING.lock() {
                     w.retain(|i| i.id != installed_id);
+                }
+                // DS Filee's Ctrl + drag donut works only while it runs: installing it is the yes to starting it with DS Explorer,
+                // and it is started now, so the first drag already finds it
+                if first_install && installed_id == crate::ds_filee::ID {
+                    crate::settings::update(cx, |s| s.ds_filee_with_app = true);
+                    crate::ds_filee::start_background();
                 }
             }
             let st = cx.global_mut::<State>();
@@ -550,7 +559,7 @@ fn decode_logo(bytes: &[u8], url: &str) -> Option<Arc<RenderImage>> {
 
 /// Whether an add-on has settings of its own in dsexplorer (its card gets a "Settings" button).
 fn has_settings(id: &str) -> bool {
-    id == crate::hyperdownload::ID || id == "hypertask"
+    id == crate::hyperdownload::ID || id == "hypertask" || id == crate::ds_filee::ID
 }
 
 /// "Check for updates" on one add-on's card: the list is read again now, and the card says whether there is something newer.
@@ -606,6 +615,24 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
             if let Some(info) = info {
                 out.extend(extension_card(info, p, cx));
             }
+        }
+        crate::ds_filee::ID => {
+            out.push(heading(p, t!("DS Filee ayarları"), None));
+            let on = cx.global::<crate::settings::Settings>().ds_filee_with_app;
+            out.push(card(
+                p,
+                L::ChartPie,
+                t!("DS Filee'yi DS Explorer ile başlat"),
+                Some(t!("DS Filee bildirim alanında bekler; DS Explorer'dan Ctrl tuşuna basılı tutarak dosya sürükleyince biçimler imlecin çevresinde açılır. Kapalıyken DS Filee yalnızca siz açınca çalışır.")),
+                crate::settings_view::switch("addon-ds-filee-with-app", p, on, move |_, cx| {
+                    crate::settings::update(cx, |s| s.ds_filee_with_app = !on);
+                    // (switched on: started now, not only at the next start; switched off: a DS Filee that runs is left alone, it
+                    // may be one the user opened)
+                    if !on {
+                        crate::ds_filee::start_background();
+                    }
+                }),
+            ));
         }
         "hypertask" => {
             out.push(heading(p, t!("HyperTask ayarları"), None));
@@ -1320,7 +1347,7 @@ mod tests {
         for a in &list.addons {
             assert!(a.icon.as_deref().is_some_and(|u| u.starts_with("https://")), "{} has no logo", a.id);
         }
-        assert!(has_settings("hyperdownload") && has_settings("hypertask") && !has_settings("inalterm"));
+        assert!(has_settings("hyperdownload") && has_settings("hypertask") && has_settings(crate::ds_filee::ID) && !has_settings("inalterm"));
     }
 
     fn theme(name: &str, author: &str, appearance: Option<&str>) -> ThemeInfo {

@@ -1,7 +1,8 @@
 //! dsexplorer' side of DS Filee, Shivam Dynamic's file converter (the donut of formats at the cursor; a .NET program of its own, from
 //! `darshbhalodi/shivam-dynamic-filee`). DS Filee is never code loaded into dsexplorer: .NET and its 145 MB of converters stay out of
 //! dsexplorer' process and its download, and a crash of one never takes down the other. dsexplorer only starts it: "Convert with DS
-//! Filee" on files opens DS Filee's donut for them, and the Add-ons page's Open button opens its window.
+//! Filee" on files opens DS Filee's donut for them, the Add-ons page's Open button opens its window, and with "Start DS Filee with
+//! DS Explorer" on (switched on by installing it) DS Filee waits in the tray, so a Ctrl + drag out of DS Explorer opens its donut.
 //!
 //! WHICH COPY. The add-on (`addons.json`, installed on the user's click into `<local data>\addons\filee\`) comes first; else a copy
 //! the user installed with DS Filee's own Setup (found by its uninstall entry). Without either, the menu row does not show.
@@ -173,6 +174,48 @@ pub fn convert(files: Vec<PathBuf>) {
     });
 }
 
+/// Whether `exe` is a DS Filee program (`Filee.exe`, any case), not one of the helpers that run from its folder.
+fn is_filee(exe: &Path) -> bool {
+    exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Filee.exe"))
+}
+
+/// Whether a DS Filee runs already: the add-on's or the one DS Filee's Setup installed. Both count. A copy started with its own
+/// data folder keeps its own single-instance name, so the add-on would not hand over to an installed one that runs: two would
+/// then both answer Ctrl + drag with a donut. Blocking (a walk over the processes).
+#[cfg(windows)]
+fn running() -> bool {
+    let folders = [crate::addons::dir_of(ID), installed_copy().and_then(|e| e.parent().map(Path::to_path_buf))];
+    folders.into_iter().flatten().any(|dir| rf_win::folder_procs::running_in(&dir).iter().any(|(_, exe)| is_filee(exe)))
+}
+
+#[cfg(not(windows))]
+fn running() -> bool {
+    false
+}
+
+/// DS Filee in the tray (`--background`: no window), unless one runs already. Its Ctrl + drag donut works only while it runs. A
+/// DS Filee that runs is never started again with `--background`: it takes a later launch as "show Filee" and would open its window
+/// (`HandleCommandLine` in DS Filee). Off the UI thread.
+pub fn start_background() {
+    std::thread::spawn(|| {
+        let Some(copy) = find() else { return };
+        if running() {
+            return;
+        }
+        if let Err(e) = command(&copy).arg("--background").spawn() {
+            log::warn!("DS Filee: could not start {} in the background: {e}", copy.exe().display());
+        }
+    });
+}
+
+/// At DS Explorer's start (with a window, or in the background at sign-in): [`start_background`] when the switch is on
+/// (`Settings::ds_filee_with_app`). DS Filee is started by DS Explorer, never put among Windows' startup programs.
+pub fn start_with_app(cx: &gpui_kit::App) {
+    if cx.global::<crate::settings::Settings>().ds_filee_with_app {
+        start_background();
+    }
+}
+
 /// The Add-ons page's Open: DS Filee's own window (its home page with the drop zone, presets and settings). Off the UI thread.
 pub fn open() {
     std::thread::spawn(|| {
@@ -228,6 +271,15 @@ mod tests {
         let name = p.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.starts_with(LIST_PREFIX) && name.ends_with(".txt"), "{name}");
         assert_eq!(p.parent(), Some(Path::new(r"C:\Temp")));
+    }
+
+    #[test]
+    fn only_filee_exe_counts_as_ds_filee_running() {
+        assert!(is_filee(Path::new(r"C:\x\addons\filee\2.6.0\filee.exe")));
+        assert!(is_filee(Path::new(r"C:\Program Files\DS Filee\Filee.exe")));
+        // (helpers in its folder, such as the bundled 7-Zip, are not DS Filee itself)
+        assert!(!is_filee(Path::new(r"C:\x\addons\filee\2.6.0\engines\7z.exe")));
+        assert!(!is_filee(Path::new(r"C:\x\filee-cli.exe")));
     }
 
     #[test]
