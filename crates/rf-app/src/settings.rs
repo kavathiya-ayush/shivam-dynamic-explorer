@@ -107,6 +107,20 @@ impl CopyVerify {
     }
 }
 
+/// How busy the window looks (Settings › Appearance › "Layout"). WHY (the user, 2026-12-17): "Windows' File Explorer looks very
+/// clean, so we give the user the clean experience, not exactly like Windows but simple", with the layout DS Explorer had kept
+/// as the other choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum UiStyle {
+    /// Clean, for everyone: the tags stay out of Home and the sidebar until a file has one, Quick access is compact rows of
+    /// folders with where each one is, and the command bar is there on Home too, its main buttons with their names.
+    #[default]
+    Simple,
+    /// The layout as it was before: every section always shown, large Quick access cards, the command bar's buttons as pictures.
+    Classic,
+}
+
 /// Where the progress of a running copy, move or delete is shown besides the Status Center
 /// (whose button always has a progress ring).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -1285,6 +1299,8 @@ pub struct Settings {
     /// The progress moved once from the status bar's strip to the card (`migrate`, 2026-12-17).
     pub transfer_card_done: bool,
     pub show_toolbar: bool,
+    /// Simple or Classic layout ([`UiStyle`]).
+    pub ui_style: UiStyle,
     pub show_statusbar: bool,
     /// Show the combined duration of selected video/audio files in the status bar. Off by default.
     pub statusbar_media_duration: bool,
@@ -2112,6 +2128,7 @@ impl Default for Settings {
             seasonal_reset_done: false,
             transfer_card_done: false,
             show_toolbar: true,
+            ui_style: UiStyle::Simple,
             show_statusbar: true,
             statusbar_media_duration: false,
             sync_layout: false,
@@ -2826,6 +2843,11 @@ impl Settings {
     /// drawn over every program (HyperMouse) and the global shortcut that opens HyperSearch over any window. The settings pages of
     /// these are not listed (`settings_nav::shown`). Done where the file is loaded ([`Settings::load`], [`Settings::load_followed`]),
     /// after [`Settings::migrate`], which stays the original project's upgrade of old files.
+    /// The Simple layout is chosen ([`UiStyle::Simple`]).
+    pub fn simple(&self) -> bool {
+        self.ui_style == UiStyle::Simple
+    }
+
     pub fn keep_to_the_file_explorer(&mut self) {
         self.dock_enabled = false;
         self.cursor_blur = false;
@@ -4177,5 +4199,22 @@ dock_own_notifications = 3
         let custom = Settings { hide_shortcut_extensions: true, ..Default::default() };
         let text = toml::to_string_pretty(&custom).unwrap();
         assert!(Settings::parse_lenient(&text).unwrap().hide_shortcut_extensions);
+    }
+}
+
+#[cfg(test)]
+mod ui_style_tests {
+    use super::{Settings, UiStyle};
+
+    /// The Simple layout is the default, and the choice is kept in the settings file in plain words.
+    #[test]
+    fn the_simple_layout_is_the_default_and_classic_is_kept() {
+        assert_eq!(Settings::default().ui_style, UiStyle::Simple);
+        assert!(Settings::default().simple());
+        let classic = Settings::parse_migrated("ui_style = \"classic\"\n").unwrap();
+        assert_eq!(classic.ui_style, UiStyle::Classic);
+        assert!(!classic.simple());
+        let text = toml::to_string_pretty(&Settings { ui_style: UiStyle::Classic, ..Default::default() }).unwrap();
+        assert!(text.contains("ui_style = \"classic\""), "{text}");
     }
 }

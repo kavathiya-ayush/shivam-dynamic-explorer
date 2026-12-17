@@ -3269,6 +3269,23 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 |s, v| s.folder_animations = v,
             ),
         )),
+        // Simple or Classic (`UiStyle`, the user 2026-12-17: a clean layout for everyone, the old one as the other choice)
+        (ag(AppearanceGroup::Window), card(
+            p,
+            L::LayoutGrid,
+            t!("Düzen"),
+            Some(t!("Sade: Ana sayfada ve kenar çubuğunda yalnız kullandıklarınız, Hızlı Erişim'de klasörler ve yerleri, komut çubuğunda düğmelerin adları. Klasik: her bölüm her zaman görünür, büyük kartlar.")),
+            dropdown(
+                "ui-style",
+                p,
+                s.ui_style,
+                vec![
+                    (crate::settings::UiStyle::Simple, t!("Sade").into()),
+                    (crate::settings::UiStyle::Classic, t!("Klasik").into()),
+                ],
+                |s, v| s.ui_style = v,
+            ),
+        )),
         (ag(AppearanceGroup::Window), card(
             p,
             L::Folder,

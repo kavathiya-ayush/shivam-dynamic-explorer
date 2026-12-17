@@ -1,6 +1,9 @@
 //! English translations: (Turkish source string, English). Generated table; keep keys unique.
 
 pub const EN: &[(&str, &str)] = &[
+    ("Sade: Ana sayfada ve kenar çubuğunda yalnız kullandıklarınız, Hızlı Erişim'de klasörler ve yerleri, komut çubuğunda düğmelerin adları. Klasik: her bölüm her zaman görünür, büyük kartlar.", "Simple: only what you use on Home and in the sidebar, Quick access as folders with where they are, the command bar's buttons with their names. Classic: every section always shown, large cards."),
+    ("Sade", "Simple"),
+    ("Klasik", "Classic"),
     ("GitHub 20 saniye içinde yanıt vermedi. İnternet bağlantınızı kontrol edin.", "GitHub did not answer within 20 seconds. Check your internet connection."),
     ("GitHub şu anda çok fazla istek alıyor. Biraz sonra kendiliğinden yeniden denenecek.", "GitHub is getting too many requests right now. It will try again by itself in a while."),
     ("Güncelleme bilgisi bulunamadı. Biraz sonra yeniden denenecek.", "The update information was not found. It will try again in a while."),

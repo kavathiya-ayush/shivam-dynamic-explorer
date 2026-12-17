@@ -9791,6 +9791,8 @@ impl FolderView {
             (s.home_hidden.clone(), s.recent_cleared_ms, s.recent_removed.clone())
         };
         let shown = |k: &str| !hidden.iter().any(|h| h == k);
+        // the Simple layout (Settings › Appearance, `UiStyle`): compact Quick access rows, no empty tags
+        let simple = cx.global::<crate::settings::Settings>().simple();
         // "Clear" (cleared) and an item taken off on its own (removed, issue 2360) both only hide here until the item is used
         // again: nothing of Windows' own recent items is touched.
         let recent: Vec<places::Recent> = places::recent_without_pub(places.recent.iter().filter(|r| r.used_ms > cleared).cloned().collect(), &removed);
@@ -9866,10 +9868,12 @@ impl FolderView {
         let avail = f32::from(self.content_width) - 48.; // p_6 on both sides
         // the tiles a click selects, in the order they are drawn, for the arrow keys (issue 2072)
         let mut nav: Vec<HomeGroup> = Vec::new();
+        // (Simple: wider rows, an icon beside the name and where the folder is, as a list reads; Classic: the cards)
+        let (pin_min, pin_max) = if simple { (220., 320.) } else { (140., 220.) };
         if shown("quick") {
-            nav.push(HomeGroup { cols: tile_cols(avail, 140., 220., 12.) as usize, items: pinned.iter().map(|f| (f.path.clone(), true)).collect() });
+            nav.push(HomeGroup { cols: tile_cols(avail, pin_min, pin_max, 12.) as usize, items: pinned.iter().map(|f| (f.path.clone(), true)).collect() });
         }
-        let mut pinned_grid = div().grid().grid_cols(tile_cols(avail, 140., 220., 12.)).gap_3();
+        let mut pinned_grid = div().grid().grid_cols(tile_cols(avail, pin_min, pin_max, 12.)).gap(px(if simple { 4. } else { 12. }));
         let labels = {
             let named: Vec<(String, &std::path::Path)> = pinned.iter().map(|f| (crate::i18n::td(&f.title), f.path.as_path())).collect();
             crate::places::pin_labels(&named)
@@ -9889,10 +9893,31 @@ impl FolderView {
             let mut names = crate::icon_theme::special_folder_names(&f.path).to_vec();
             names.extend_from_slice(crate::icon_theme::FOLDER_NAMES);
             let picture = item_icon(cx, &f.path, &names, Category::Folder, "", true, 28.);
-            pinned_grid = pinned_grid.child(
+            let icon = home_icon(picture.or(shell_icon), f.icon, 28., (!windows_file_explorer_theme).then_some(p.accent));
+            let tile = if simple {
+                // no frame until the pointer is on it, the way a list row is: the page reads as a list of places, not a wall of cards
                 card(("pin", i).into())
-                    .child(home_icon(picture.or(shell_icon), f.icon, 28., (!windows_file_explorer_theme).then_some(p.accent)))
-                    .child(div().text_sm().child(labels[i].clone()))
+                    .flex_row()
+                    .items_center()
+                    .gap_3()
+                    .p_2()
+                    .bg(transparent_black())
+                    .border_color(transparent_black())
+                    .child(icon)
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().text_sm().overflow_hidden().text_ellipsis().whitespace_nowrap().child(labels[i].clone()))
+                            .children(pin_place(&f.path).map(|w| {
+                                div().text_xs().text_color(p.text_secondary).overflow_hidden().text_ellipsis().whitespace_nowrap().child(w)
+                            })),
+                    )
+            } else {
+                card(("pin", i).into()).child(icon).child(div().text_sm().child(labels[i].clone()))
+            };
+            pinned_grid = pinned_grid.child(
+                tile
                     .when(picked(&path), |d| d.bg(p.selection).border_color(p.accent))
                     .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| this.home_tile_click(path.clone(), ev, cx)))
                     // the sidebar's menu for the folder (Open in a new tab, Remove from the sidebar, …), as the drive tiles have it
@@ -10161,7 +10186,8 @@ impl FolderView {
         }
 
         let mut tag_grid = div().grid().grid_cols(tile_cols(avail, 140., 220., 12.)).gap_3();
-        let has_tags = !tags.is_empty() && shown("tags");
+        // (Simple: not while no file has a tag, seven cards saying "0 items" were a third of the page)
+        let has_tags = !tags.is_empty() && shown("tags") && !(simple && tags.iter().all(|t| t.3 == 0));
         for (id, name, color, count) in tags {
             tag_grid = tag_grid.child(
                 card(("home-tag", id as usize).into())
@@ -10516,6 +10542,12 @@ thread_local! {
 
 /// Columns for a row of equal cards: as many as fit at `min` width, but enough that none is
 /// wider than `max` (all columns share the width evenly).
+/// Where a Quick access folder is, under its name in the Simple layout: the folder that holds it ("C:\Users\ayush", "D:\PAN
+/// projects"), the drive for a drive's own top folder ("D:\"). Nothing for a drive itself. Pure.
+fn pin_place(path: &Path) -> Option<String> {
+    path.parent().map(|d| d.display().to_string()).filter(|d| !d.is_empty())
+}
+
 fn tile_cols(avail: f32, min: f32, max: f32, gap: f32) -> u16 {
     let fit = ((avail + gap) / (min + gap)).floor().max(1.);
     let need = ((avail + gap) / (max + gap)).ceil().max(1.);
@@ -13077,5 +13109,20 @@ mod grid_rename_tests {
         assert_eq!(strip_rename_newlines("hello\nworld"), "helloworld");
         assert_eq!(strip_rename_newlines("a\r\nb\nc\r"), "abc");
         assert_eq!(strip_rename_newlines("plain.txt"), "plain.txt");
+    }
+}
+
+#[cfg(test)]
+mod pin_place_tests {
+    use super::pin_place;
+    use std::path::Path;
+
+    /// Under a Quick access folder's name in the Simple layout: the folder that holds it. (Windows paths: Windows only.)
+    #[test]
+    #[cfg(windows)]
+    fn a_quick_access_folder_says_where_it_is() {
+        assert_eq!(pin_place(Path::new(r"C:\Users\ayush\Desktop")).as_deref(), Some(r"C:\Users\ayush"));
+        assert_eq!(pin_place(Path::new(r"D:\PAN projects")).as_deref(), Some(r"D:\"));
+        assert_eq!(pin_place(Path::new(r"D:\")), None, "a drive itself is held by nothing");
     }
 }

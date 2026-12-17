@@ -6249,7 +6249,10 @@ impl Workspace {
         };
         // how each button is shown (picture, word or both: issue 374)
         let looks = cx.global::<crate::settings::Settings>().toolbar_look.clone();
-        let look = |name: &str| crate::toolbar_layout::look_of(&looks, name);
+        // (the Simple layout, `UiStyle`: in a window wide enough the main buttons say their name beside their picture, as the
+        // right-click menu's top buttons do, so nobody has to guess which picture is Copy; one the user set stays as set)
+        let named_buttons = cx.global::<crate::settings::Settings>().simple() && window.viewport_size().width >= px(1000.);
+        let look = |name: &str| simple_look(crate::toolbar_layout::look_of(&looks, name), name, named_buttons);
 
         // (the pictures in the accent colour, as Files has them: issue 413)
         let accent_icons = cx.global::<crate::settings::Settings>().toolbar_accent_icons;
@@ -7933,7 +7936,9 @@ impl Workspace {
         // The tags are known at once, the pins and drives above them a moment later: drawn before those, the coloured tag rows stood
         // at the top of the sidebar for the first 90 ms of a cold start and then jumped down (seen frame by frame:
         // a red and blue flash when a folder is opened with the app closed). They wait for the places.
-        let tag_defs = if shown("tags") && places_loaded { cx.global::<crate::tags::Tags>().0.defs.clone() } else { Vec::new() };
+        // (the Simple layout, `UiStyle`: the section waits until a file has a tag, seven empty colours were noise to new users)
+        let tags_unused = cx.global::<crate::settings::Settings>().simple() && cx.global::<crate::tags::Tags>().0.items.values().all(|v| v.tags.is_empty());
+        let tag_defs = if shown("tags") && places_loaded && !tags_unused { cx.global::<crate::tags::Tags>().0.defs.clone() } else { Vec::new() };
         if !tag_defs.is_empty() {
             col = col.child(self.sidebar_fold(header(t!("Etiketler")), t!("Etiketler"), "tags", folded("tags"), rail, p, cx));
         }
@@ -9755,7 +9760,8 @@ impl Render for Workspace {
         // (over the Recycle Bin it carries the bin's own commands: the page had a bar of its own and still jumped, as 229 did)
         let on_home = {
             let s = cx.global::<crate::settings::Settings>();
-            if s.windows_file_explorer_theme { s.commandbar_on_home_explorer_look } else { s.commandbar_on_home }
+            // (the Simple layout keeps it on Home as well, greyed out there: New and Paste stay where people look for them)
+            s.simple() || if s.windows_file_explorer_theme { s.commandbar_on_home_explorer_look } else { s.commandbar_on_home }
         };
         let show_commandbar = matches!(self.active_tab().read(cx).location(), Location::Path(_) | Location::Search { .. } | Location::Library { .. } | Location::Tag(_) | Location::Shell { .. } | Location::RecycleBin)
             || (on_home && matches!(self.active_tab().read(cx).location(), Location::Home));
@@ -11451,6 +11457,13 @@ fn next_click_pref(now: crate::settings::ClickPref) -> crate::settings::ClickPre
     }
 }
 
+/// A command bar button's look in the Simple layout: Cut, Copy, Paste, Rename, Share and Delete with their names when
+/// `named` (a window wide enough), a look the user chose for the button is kept, and everything else is as saved. Pure.
+fn simple_look(saved: crate::toolbar_layout::Look, name: &str, named: bool) -> crate::toolbar_layout::Look {
+    use crate::toolbar_layout::Look;
+    if named && saved == Look::Auto && matches!(name, "cut" | "copy" | "paste" | "rename" | "share" | "delete") { Look::Both } else { saved }
+}
+
 /// An already-open filter strip can always be closed, even after navigating to Home or another non-folder page.
 fn filter_button_enabled(filter_open: bool, loc: &Location) -> bool {
     filter_open || can_sort_or_filter(loc)
@@ -11553,5 +11566,21 @@ mod picker_single_pane_tests {
         assert_eq!(super::next_click_pref(ClickPref::Never), ClickPref::Always);
         assert_eq!(super::next_click_pref(ClickPref::Always), ClickPref::Never);
         assert_eq!(super::next_click_pref(ClickPref::Folders), ClickPref::Never);
+    }
+}
+
+#[cfg(test)]
+mod simple_look_tests {
+    use super::simple_look;
+    use crate::toolbar_layout::Look;
+
+    /// In the Simple layout the main command bar buttons say their names in a wide window; a look the user chose is kept.
+    #[test]
+    fn the_main_buttons_say_their_names_in_the_simple_layout() {
+        assert_eq!(simple_look(Look::Auto, "copy", true), Look::Both);
+        assert_eq!(simple_look(Look::Auto, "delete", true), Look::Both);
+        assert_eq!(simple_look(Look::Auto, "copy", false), Look::Auto, "a narrow window: pictures only");
+        assert_eq!(simple_look(Look::Icon, "copy", true), Look::Icon, "the user's own choice stays");
+        assert_eq!(simple_look(Look::Auto, "terminal", true), Look::Auto, "only the main buttons");
     }
 }
