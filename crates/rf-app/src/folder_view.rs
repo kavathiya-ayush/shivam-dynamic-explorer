@@ -3723,6 +3723,8 @@ impl FolderView {
             && (self.renaming.is_some() || (!self.selected.is_empty() && !self.selected.iter().any(|&i| self.entries.get(i as usize).is_some_and(|e| &*e.name == name))))
         {
             self.reselect = None;
+            // (nothing left to open a rename box on: kept, it opened one by itself on the next item selected by a listing)
+            self.rename_after_load = false;
         }
         if let Some(name) = self.reselect.take() {
             if let Some(vi) = self.visible.iter().position(|&i| &*self.entries[i as usize].name == name) {
@@ -7482,6 +7484,9 @@ impl FolderView {
 
     pub(crate) fn clear_reselect(&mut self) {
         self.reselect = None;
+        // (with the name it was for: a rename that failed, the name taken, left it on, and the next new folder's listing took the
+        // folder for "the user has gone on" and neither selected it nor opened its rename box, so the next keys went to the list)
+        self.reselect_renamed = false;
         self.rename_after_load = false;
         self.menu_after_load = None;
     }
@@ -7542,7 +7547,7 @@ impl FolderView {
     /// A new item was created; select it and start rename as soon as the watcher lists it.
     pub(crate) fn expect_new_item(&mut self, name: Option<String>, cx: &mut Context<Self>) {
         if let Some(n) = name {
-            self.reselect = Some(n);
+            self.set_reselect(n);
             self.rename_after_load = true;
             self.soft_reload(cx);
         }
