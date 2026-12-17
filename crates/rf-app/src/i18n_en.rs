@@ -1,6 +1,10 @@
 //! English translations: (Turkish source string, English). Generated table; keep keys unique.
 
 pub const EN: &[(&str, &str)] = &[
+    ("GitHub 20 saniye içinde yanıt vermedi. İnternet bağlantınızı kontrol edin.", "GitHub did not answer within 20 seconds. Check your internet connection."),
+    ("GitHub şu anda çok fazla istek alıyor. Biraz sonra kendiliğinden yeniden denenecek.", "GitHub is getting too many requests right now. It will try again by itself in a while."),
+    ("Güncelleme bilgisi bulunamadı. Biraz sonra yeniden denenecek.", "The update information was not found. It will try again in a while."),
+    ("GitHub'a ulaşılamadı. İnternet bağlantınızı kontrol edin.", "GitHub could not be reached. Check your internet connection."),
     ("Tek .zip paketi olarak yapıştır (çok sayıda küçük dosyada daha hızlı)", "Paste as one .zip package (faster for many small files)"),
     ("Paket", "Package"),
     ("Geri Dönüşüm Kutusu boşaltılıyor…", "Emptying the Recycle Bin…"),

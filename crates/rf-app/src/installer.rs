@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use velopack::sources::GithubSource;
+use velopack::sources::{GithubSource, HttpSource};
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
 
 pub const REPO: &str = "https://github.com/kavathiya-ayush/shivam-dynamic-explorer";
@@ -303,10 +303,35 @@ pub fn takes_betas(switch_on: bool, this_version: &str) -> bool {
     switch_on || is_beta(this_version)
 }
 
+/// Where updates are read from, without GitHub's API: the newest release's own files, through the plain download link
+/// (`.../releases/latest/download/releases.win.json` and the packages beside it). WHY (the user, 2026-12-17, on 1.3.3: "Could not
+/// check: http status: 403: API rate limit exceeded"): the API answers 60 unauthenticated requests an hour per internet address,
+/// and many homes and offices share one address (a provider's NAT, an office), so a check failed for people who had never checked
+/// before; Velopack's GitHub source also asks the API again for every package it downloads. The download link has no such limit
+/// and always leads to the newest release that is not a pre-release.
+fn latest_release_url() -> String {
+    format!("{REPO}/releases/latest/download")
+}
+
+/// The update manager. A copy that takes betas reads GitHub's API, since the download link leaves pre-releases out; every other
+/// copy reads the download link only ([`latest_release_url`]). A beta copy whose check fails falls back to the link
+/// ([`PLAIN`]): it then gets the newest release at least.
 fn manager() -> Option<UpdateManager> {
     let betas = takes_betas(BETAS.load(std::sync::atomic::Ordering::Relaxed), env!("CARGO_PKG_VERSION"));
-    UpdateManager::new(GithubSource::new(REPO, None, betas), None, None).ok()
+    if betas && !PLAIN.load(std::sync::atomic::Ordering::Relaxed) {
+        UpdateManager::new(GithubSource::new(REPO, None, true), None, None).ok()
+    } else {
+        plain_manager()
+    }
 }
+
+fn plain_manager() -> Option<UpdateManager> {
+    UpdateManager::new(HttpSource::new(latest_release_url()), None, None).ok()
+}
+
+/// A beta copy's last check could not reach the API and found its update through the download link: the download of that update
+/// goes the same way. Cleared at the start of every check.
+static PLAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// This build's version (Velopack's when installed, else the crate's). Read once.
 /// "0.1.0 · b241ace · 2026.11.08 02:40": the version, the commit and when it was built. The year stands first so the day and the
@@ -444,8 +469,22 @@ fn check_with(download: bool, quiet: bool) {
     if !(quiet && waiting.is_some()) {
         set(State::Checking);
     }
+    PLAIN.store(false, std::sync::atomic::Ordering::Relaxed);
     let asking = um.clone();
-    match within(CHECK_TIMEOUT, move || asking.check_for_updates()) {
+    let mut um = um;
+    let mut answer = within(CHECK_TIMEOUT, move || asking.check_for_updates());
+    // a beta copy that could not ask the API (its limit, a block): the newest release through the download link, so it is not left
+    // without updates (see `manager`)
+    if takes_betas(BETAS.load(std::sync::atomic::Ordering::Relaxed), env!("CARGO_PKG_VERSION")) && !matches!(answer, Some(Ok(_))) {
+        if let Some(plain) = plain_manager() {
+            log::info!("update: GitHub's API did not answer ({}); asking the download link", answer.as_ref().map_or("no answer".to_string(), |r| r.as_ref().err().map(|e| e.to_string()).unwrap_or_default()));
+            PLAIN.store(true, std::sync::atomic::Ordering::Relaxed);
+            let asking = plain.clone();
+            answer = within(CHECK_TIMEOUT, move || asking.check_for_updates());
+            um = plain;
+        }
+    }
+    match answer {
         Some(Ok(UpdateCheck::UpdateAvailable(info)))
             if waiting.as_ref().is_some_and(|ready| !newer_than_waiting(&info.TargetFullRelease.Version, &ready.Version)) =>
         {
@@ -473,14 +512,30 @@ fn check_with(download: bool, quiet: bool) {
         }
         Some(Err(e)) => {
             if !keep_waiting(&format!("the check failed ({e})")) {
-                set(State::Failed(e.to_string()))
+                set(State::Failed(failure_text(&e.to_string())))
             }
         }
         None => {
             if !keep_waiting("GitHub did not answer") {
-                set(State::Failed("GitHub did not answer within 20 seconds; check the connection".into()))
+                set(State::Failed(crate::t!("GitHub 20 saniye içinde yanıt vermedi. İnternet bağlantınızı kontrol edin.").to_string()))
             }
         }
+    }
+}
+
+/// What a failed check says on the About page: GitHub's own answer is long and technical ("http status: 403: API rate limit
+/// exceeded for 103.178.154.10. (But here's the good news: ...") and shows the user's internet address, so the common causes are
+/// said in plain words; anything else as it came. Pure.
+fn failure_text(error: &str) -> String {
+    let e = error.to_ascii_lowercase();
+    if e.contains("rate limit") || e.contains("429") {
+        crate::t!("GitHub şu anda çok fazla istek alıyor. Biraz sonra kendiliğinden yeniden denenecek.").to_string()
+    } else if e.contains("404") {
+        crate::t!("Güncelleme bilgisi bulunamadı. Biraz sonra yeniden denenecek.").to_string()
+    } else if e.contains("dns") || e.contains("resolve") || e.contains("connect") || e.contains("timed out") || e.contains("timeout") {
+        crate::t!("GitHub'a ulaşılamadı. İnternet bağlantınızı kontrol edin.").to_string()
+    } else {
+        error.to_string()
     }
 }
 
@@ -517,7 +572,7 @@ fn fetch(um: &UpdateManager, info: UpdateInfo) {
             learn_importance(&v);
             set(State::Ready(v));
         }
-        Err(e) => set(State::Failed(e.to_string())),
+        Err(e) => set(State::Failed(failure_text(&e.to_string()))),
     }
 }
 
@@ -735,7 +790,23 @@ fn first_start_defaults(cx: &mut gpui_kit::App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{DAY_MS, asks_at_first_start, build_stamp, donate_answered, donate_due, is_beta, star_due, takes_betas, within};
+    use super::{DAY_MS, asks_at_first_start, build_stamp, donate_answered, donate_due, failure_text, is_beta, latest_release_url, star_due, takes_betas, within};
+
+    /// GitHub's rate-limit answer is said in plain words, without the user's internet address; an unknown error stays as it came.
+    #[test]
+    fn a_failed_check_says_why_in_plain_words() {
+        let limit = failure_text("http status: 403: API rate limit exceeded for 103.178.154.10. (But here's the good news: ...)");
+        assert!(!limit.contains("103.178"));
+        assert_eq!(limit, crate::t!("GitHub şu anda çok fazla istek alıyor. Biraz sonra kendiliğinden yeniden denenecek."));
+        assert_eq!(failure_text("something odd"), "something odd");
+    }
+
+    /// Updates are read from the newest release's own files, not GitHub's API (no hourly limit).
+    #[test]
+    fn updates_come_through_the_download_link() {
+        assert_eq!(latest_release_url(), "https://github.com/kavathiya-ayush/shivam-dynamic-explorer/releases/latest/download");
+        assert!(!latest_release_url().contains("api.github.com"));
+    }
 
     #[test]
     fn the_build_stamp_reads_year_first() {
