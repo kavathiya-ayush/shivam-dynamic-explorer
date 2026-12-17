@@ -78,22 +78,6 @@
         }
       },
       "icon": "https://raw.githubusercontent.com/gelenmedya/inalterm/main/crates/inalterm/assets/icon.svg"
-    },
-    {
-      "id": "filee",
-      "name": "DS Filee",
-      "version": "2.6.0",
-      "license": "MIT",
-      "by": "dsexplorer",
-      "source": "https://github.com/darshbhalodi/shivam-dynamic-filee",
-      "files": {
-        "x64": {
-          "url": "https://github.com/darshbhalodi/shivam-dynamic-filee/releases/download/v2.6.0/Filee-2.6.0-win-Portable.zip",
-          "sha256": "2a686451dc14ba950e21f9fc2b6ef1908a8bd8be7928136c6b9977c043328b62",
-          "size": 145573617
-        }
-      },
-      "icon": "https://raw.githubusercontent.com/kavathiya-ayush/shivam-dynamic-explorer/main/docs/addons/ds-filee.svg"
     }
   ]
 }

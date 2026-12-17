@@ -1469,10 +1469,6 @@ pub struct Settings {
     /// HyperDownload's page opens in its own window, not in a tab (off; Discord, 2026-12-09: "opens hyperdownload in a separate window,
     /// which could then be enabled or disabled as needed").
     pub hd_own_window: bool,
-    /// DS Filee (the converter add-on) is started in the tray when DS Explorer starts, with a window or in the background at sign-in,
-    /// so its Ctrl + drag donut works from the first drag. Off, but switched on when the user installs DS Filee from the Add-ons
-    /// page: the install is the user's yes (`ds_filee`).
-    pub ds_filee_with_app: bool,
     /// Legacy switch migrated into `sidebar_recycle_place = "list"` on load; kept so older files still read cleanly.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sidebar_bin_in_list: bool,
@@ -2205,7 +2201,6 @@ impl Default for Settings {
             sidebar_user_folders: false,
             hd_pinned_top: false,
             hd_own_window: false,
-            ds_filee_with_app: false,
             sidebar_bin_in_list: false,
             sidebar_recycle_place: SidebarRecyclePlace::Bottom,
             recycle_pin_position: None,
