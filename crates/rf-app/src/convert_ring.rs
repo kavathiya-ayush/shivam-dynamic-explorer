@@ -175,6 +175,14 @@ pub fn targets_of(rows: Vec<Item>) -> Vec<Target> {
     out
 }
 
+/// The formats Settings leaves out of the ring (`Settings::convert_ring_hidden`), by the name on their slice. A selection whose
+/// every format is hidden gets no ring, as one with no format.
+pub fn leave_out_hidden(targets: &mut Vec<Target>, hidden: &[String]) {
+    if !hidden.is_empty() {
+        targets.retain(|t| !hidden.iter().any(|h| h.eq_ignore_ascii_case(t.label.as_ref())));
+    }
+}
+
 /// The ring's outer radius for `n` slices: wide enough at its middle for a short name in each slice, between 124 and 170.
 pub fn outer_radius(n: usize) -> f32 {
     // the slice's chord at the middle radius must hold about 52 px of name

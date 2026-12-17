@@ -3358,5 +3358,26 @@ pub const EN: &[(&str, &str)] = &[
     // Add-on cards: a check and a settings button of their own
     ("Güncel", "Up to date"),
     ("HyperTask ayarları", "HyperTask settings"),
+    // The converter's own settings (Ctrl + drag, the ring's formats, where converted files go)
+    ("Ad zaten varsa", "If the name is taken"),
+    ("Ctrl ile sürükleyince halka hemen açılsın", "Open the ring at once when dragging with Ctrl"),
+    ("Ctrl tuşunu basılı tutarak dosyaları sürüklemeye başlayınca biçimler beklemeden imlecin çevresinde açılır.", "Hold Ctrl as you start dragging files and the formats open around the pointer without waiting."),
+    ("Dönüştürdükten sonra özgün dosyayı Geri Dönüşüm Kutusu'na taşı", "Move the original to the Recycle Bin after converting"),
+    ("Dönüştürülen dosyaların klasörünü seçin", "Choose the folder for converted files"),
+    ("Dönüştürülen dosyaların yeri", "Where converted files go"),
+    ("Dönüştürülen resim özgün dosyadan büyük ya da aynı boyutta çıkarsa kaydedilmez.", "A converted picture that comes out larger than, or as large as, the original is not kept."),
+    ("Dönüştürülenlerin klasörü", "Folder for converted files"),
+    ("Dönüştürülenler", "Converted"),
+    ("Eskisini Geri Dönüşüm Kutusu'na taşı", "Move the old one to the Recycle Bin"),
+    ("Halkadaki resim biçimleri", "Picture formats in the ring"),
+    ("Henüz klasör seçilmedi: dosyalar özgün dosyanın yanına yazılır", "No folder chosen yet: files are written next to the original"),
+    ("Kapalı biçimler halkada gösterilmez; sağ tık menüsündeki Dönüştür'de durur.", "Formats switched off are left out of the ring; they stay in Convert on the right-click menu."),
+    ("Numara ekle", "Add a number"),
+    ("Resimler, ses, video, tablolar ve belgeler için. PDF sayfaları ve tek PDF'te birleşen resimler özgün dosyanın yanına yazılır.", "For pictures, audio, video, tables and documents. PDF pages and pictures joined into one PDF are written next to the original."),
+    ("Resmi yalnızca küçüldüyse kaydet", "Keep a picture only if it got smaller"),
+    ("Seçtiğim klasöre", "In a folder I choose"),
+    ("Yalnızca dönüştürülen dosya kaydedildiyse. Geri Dönüşüm Kutusu'ndan geri alınabilir.", "Only once the converted file is kept. It can be restored from the Recycle Bin."),
+    ("Yanındaki \"Dönüştürülenler\" klasörüne", "In a \"Converted\" folder next to it"),
+    ("Yenisini kaydetme", "Don't keep the new one"),
+    ("Özgün dosyanın yanına", "Next to the original"),
 ];
-

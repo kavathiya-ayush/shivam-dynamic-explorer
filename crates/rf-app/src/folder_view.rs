@@ -7663,6 +7663,7 @@ impl FolderView {
         }
         let Some((paths, true)) = r.paths.clone() else { return };
         let mut targets = cr::targets_of(crate::ctx_menu::convert_rows(&paths).unwrap_or_default());
+        cr::leave_out_hidden(&mut targets, &cx.global::<crate::settings::Settings>().convert_ring_hidden);
         targets.truncate(cr::MAX_TARGETS);
         if targets.is_empty() {
             return;
@@ -7727,6 +7728,7 @@ impl FolderView {
         }
         let paths = if self.selected.contains(&ei) { self.selection_paths() } else { self.path_of(ei).into_iter().collect() };
         let mut targets = cr::targets_of(crate::ctx_menu::convert_rows(&paths).unwrap_or_default());
+        cr::leave_out_hidden(&mut targets, &cx.global::<crate::settings::Settings>().convert_ring_hidden);
         targets.truncate(cr::MAX_TARGETS);
         if targets.is_empty() {
             return false;
@@ -9547,6 +9549,7 @@ impl FolderView {
                         let inside = ev.bounds.contains(&ev.event.position);
                         let menu = &cx.global::<crate::settings::Settings>().menu;
                         let ring_on = menu.convert && menu.convert_ring;
+                        let ring_ctrl = menu.convert_ring_ctrl;
                         // (an open ring takes the moves outside the list too: a slice may lie over the toolbar)
                         let (ring_owns, notify, wait) = if inside || this.ring.open.is_some() {
                             this.ring_drag_move(ev.event.position - ev.bounds.origin, ev.drag(cx).paths(), ring_on)
@@ -9557,11 +9560,17 @@ impl FolderView {
                             cx.notify();
                         }
                         if let Some(serial) = wait {
-                            cx.spawn(async move |this, cx| {
-                                cx.background_executor().timer(crate::convert_ring::DWELL).await;
-                                let _ = this.update(cx, |v, cx| v.ring_open(serial, cx));
-                            })
-                            .detach();
+                            // Ctrl held: the ring at once, as Filee's donut opens on Ctrl + drag (the user's main wish, 2026-12-17);
+                            // else after the rest
+                            if ring_ctrl && rf_win::keys::ctrl_down() {
+                                this.ring_open(serial, cx);
+                            } else {
+                                cx.spawn(async move |this, cx| {
+                                    cx.background_executor().timer(crate::convert_ring::DWELL).await;
+                                    let _ = this.update(cx, |v, cx| v.ring_open(serial, cx));
+                                })
+                                .detach();
+                            }
                         }
                         if !ring_owns
                             && inside

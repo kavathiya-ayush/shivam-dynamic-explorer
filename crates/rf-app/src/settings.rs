@@ -33,6 +33,32 @@ impl ThemePref {
     }
 }
 
+/// Where a converted file goes (Settings › Context menu › Converter; `convert_output`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ConvertPlace {
+    /// Next to the original, as the converter always did.
+    #[default]
+    Beside,
+    /// In a subfolder next to the original (`Settings::convert_subfolder`).
+    Subfolder,
+    /// In one folder of the user's (`Settings::convert_folder`).
+    Folder,
+}
+
+/// What a converted file does when its name is taken where it goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ConvertClash {
+    /// "photo (2).png", as the converter always did.
+    #[default]
+    Number,
+    /// The new file is not kept.
+    Skip,
+    /// The file there goes to the Recycle Bin and the new one takes its name.
+    Replace,
+}
+
 /// Generic file icons: the shell's current pictures or a freedesktop pack in `icon-themes/`.
 /// Old settings have no key and stay on `Windows`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -648,6 +674,10 @@ pub struct MenuPrefs {
     /// The convert ring: resting while dragging files over the folder they come from shows their target formats around the
     /// pointer, and letting go on one converts them (the converter's step 1c, Filee-style).
     pub convert_ring: bool,
+    /// Holding Ctrl while dragging files out of their folder opens the convert ring at once, without the rest (Filee's gesture, the
+    /// user's wish of 2026-12-17: "the main feature I want is Ctrl+drag inside DS Explorer and it opens the donut"). On, as the user
+    /// asked for it; the switch is under the ring's own.
+    pub convert_ring_ctrl: bool,
     pub tags: bool,
     /// "Seç": select all, none, invert (Discord, 2026-11-29: "a new context sub menu that gives you options to quickly select/de-select
     /// items without having to rely on keyboard shortcuts").
@@ -713,6 +743,7 @@ impl Default for MenuPrefs {
             compress: true,
             convert: true,
             convert_ring: true,
+            convert_ring_ctrl: true,
             tags: true,
             select: true,
             shelf: true,
@@ -1173,6 +1204,20 @@ pub struct Settings {
     pub menu: MenuPrefs,
     /// The conversion dialogs' kept rows, by family and format ("picture:JPEG"): see `convert_defaults`.
     pub convert_defaults: std::collections::BTreeMap<String, Vec<usize>>,
+    /// Where converted files go (`convert_output`). Beside the original by default, as before.
+    pub convert_place: ConvertPlace,
+    /// The subfolder's name for [`ConvertPlace::Subfolder`]; empty: "Converted" in the interface's language.
+    pub convert_subfolder: String,
+    /// The folder for [`ConvertPlace::Folder`]; empty until one is chosen (the files then stay beside their originals).
+    pub convert_folder: String,
+    /// A taken name: a number (as before), skip the new file, or replace the old one (to the Recycle Bin).
+    pub convert_clash: ConvertClash,
+    /// The original goes to the Recycle Bin once its converted file is kept (off).
+    pub convert_recycle_originals: bool,
+    /// A converted picture is kept only when it is smaller than its original (off).
+    pub convert_only_smaller: bool,
+    /// The formats the convert ring leaves out, by their name on the slice ("QOI", "ICO"). The right-click menu still has them.
+    pub convert_ring_hidden: Vec<String>,
     pub smooth_scroll: bool,
 
     // ---- Appearance
@@ -2071,6 +2116,13 @@ impl Default for Settings {
             dual_pane_split: 0.5,
             menu: MenuPrefs::default(),
             convert_defaults: Default::default(),
+            convert_place: ConvertPlace::Beside,
+            convert_subfolder: String::new(),
+            convert_folder: String::new(),
+            convert_clash: ConvertClash::Number,
+            convert_recycle_originals: false,
+            convert_only_smaller: false,
+            convert_ring_hidden: Vec::new(),
             smooth_scroll: true,
             show_scrollbar: true,
             scrollbar_always: false,

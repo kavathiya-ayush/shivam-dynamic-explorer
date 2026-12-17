@@ -1601,10 +1601,14 @@ pub fn compress_level(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std:
 pub fn convert_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_convert::PictureFormat, options: rf_convert::PictureOptions) {
     let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
     let (reread, noted) = reread_after();
+    let rule = crate::convert_output::Rule::from_settings(cx.global::<crate::settings::Settings>());
     start_with(cx, title, move |t| {
-        noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
+        noted.note_made(&rule.touched_dirs(&sources));
         let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
-        let convert = |source: &std::path::Path| crate::convert_cli::menu_picture(source, format, &options);
+        // (then to where Settings puts converted files; one the rule leaves out is no failure: `unwrap_or_default` is "no file")
+        let convert = |source: &std::path::Path| {
+            crate::convert_output::finish_one(source, crate::convert_cli::menu_picture(source, format, &options), &rule, true).map(Option::unwrap_or_default)
+        };
         let outcomes = rf_win::convert::pictures_with(&sources, &t.cancel, &progress, &convert);
         let failed: Vec<(String, String)> = outcomes
             .iter()
@@ -1666,6 +1670,7 @@ pub fn convert_archives(cx: &mut App, sources: Vec<std::path::PathBuf>, format: 
 /// after another in one Status Center entry; the files that could not be converted are said at the end, as for pictures.
 pub fn convert_texts(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_convert::TextFormat) {
     let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
+    let rule = crate::convert_output::Rule::from_settings(cx.global::<crate::settings::Settings>());
     start(cx, title, move |t| {
         let mut failed: Vec<(String, String)> = Vec::new();
         let n = sources.len() as u32;
@@ -1674,7 +1679,7 @@ pub fn convert_texts(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_
                 return Ok(false);
             }
             (t.on_progress)(n, i as u32, Some(rf_core::history::display_name(source)));
-            if let Err(e) = rf_convert::convert_text_file(source, format) {
+            if let Err(e) = crate::convert_output::finish_one(source, rf_convert::convert_text_file(source, format), &rule, false) {
                 log::warn!("convert to {}: {}: {e:#}", format.label(), source.display());
                 failed.push((rf_core::history::display_name(source), format!("{e:#}")));
             }
@@ -1695,10 +1700,17 @@ pub fn convert_texts(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_
 pub fn convert_audio(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_convert::AudioFormat, options: rf_convert::AudioOptions) {
     let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
     let (reread, noted) = reread_after();
+    let rule = crate::convert_output::Rule::from_settings(cx.global::<crate::settings::Settings>());
     start_with(cx, title, move |t| {
-        noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
+        noted.note_made(&rule.touched_dirs(&sources));
         let mut progress = |overall: f32, name: &str| (t.on_progress)(1000, (overall.clamp(0.0, 1.0) * 1000.0) as u32, Some(name.to_string()));
-        let outcomes = crate::convert_audio::convert_files(&sources, format, &options, &t.cancel, &mut progress);
+        let outcomes: Vec<rf_win::convert::Outcome> = crate::convert_audio::convert_files(&sources, format, &options, &t.cancel, &mut progress)
+            .into_iter()
+            .map(|o| {
+                let result = crate::convert_output::finish_one(&o.source, o.result, &rule, false).map(Option::unwrap_or_default);
+                rf_win::convert::Outcome { source: o.source, result }
+            })
+            .collect();
         let failed: Vec<(String, String)> = outcomes
             .iter()
             .filter_map(|o| o.result.as_ref().err().map(|e| (rf_core::history::display_name(&o.source), format!("{e:#}"))))
@@ -1723,10 +1735,17 @@ pub fn convert_audio(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_
 pub fn convert_videos(cx: &mut App, sources: Vec<std::path::PathBuf>, target: rf_convert::VideoTarget, options: rf_convert::VideoOptions) {
     let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), target.label());
     let (reread, noted) = reread_after();
+    let rule = crate::convert_output::Rule::from_settings(cx.global::<crate::settings::Settings>());
     start_with(cx, title, move |t| {
-        noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
+        noted.note_made(&rule.touched_dirs(&sources));
         let progress = |permille: u32, name: &str| (t.on_progress)(1000, permille, Some(name.to_string()));
-        let outcomes = crate::convert_video::convert_all(&sources, target, &options, &t.cancel, &progress);
+        let outcomes: Vec<(std::path::PathBuf, anyhow::Result<std::path::PathBuf>)> = crate::convert_video::convert_all(&sources, target, &options, &t.cancel, &progress)
+            .into_iter()
+            .map(|(source, made)| {
+                let result = crate::convert_output::finish_one(&source, made, &rule, false).map(Option::unwrap_or_default);
+                (source, result)
+            })
+            .collect();
         let failed: Vec<(String, String)> = outcomes
             .iter()
             .filter_map(|(source, r)| r.as_ref().err().map(|e| (rf_core::history::display_name(source), format!("{e:#}"))))
@@ -1751,8 +1770,9 @@ pub fn convert_videos(cx: &mut App, sources: Vec<std::path::PathBuf>, target: rf
 pub fn convert_tables(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_convert::TableFormat, options: rf_convert::TableOptions) {
     let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
     let (reread, noted) = reread_after();
+    let rule = crate::convert_output::Rule::from_settings(cx.global::<crate::settings::Settings>());
     start_with(cx, title, move |t| {
-        noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
+        noted.note_made(&rule.touched_dirs(&sources));
         let mut failed: Vec<(String, String)> = Vec::new();
         let n = sources.len() as u32;
         for (i, source) in sources.iter().enumerate() {
@@ -1760,7 +1780,9 @@ pub fn convert_tables(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf
                 return Ok(false);
             }
             (t.on_progress)(n, i as u32, Some(rf_core::history::display_name(source)));
-            match crate::convert_table::convert_file(source, format, &options, &t.cancel) {
+            match crate::convert_table::convert_file(source, format, &options, &t.cancel)
+                .and_then(|made| made.map(|m| crate::convert_output::finish_many(source, &m, &rule, false)).transpose())
+            {
                 Ok(Some(_)) => {}
                 Ok(None) => return Ok(false),
                 Err(e) => {

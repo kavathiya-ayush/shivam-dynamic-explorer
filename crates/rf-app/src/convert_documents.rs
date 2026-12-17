@@ -106,7 +106,8 @@ fn dirs_of(sources: &[PathBuf]) -> Vec<PathBuf> {
 /// Document files into `format` (PDF, DOCX, or text from a DOCX / EPUB / ODT), each beside itself, one after another.
 pub fn convert_documents(cx: &mut App, sources: Vec<PathBuf>, format: DocFormat) {
     let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
-    let dirs = dirs_of(&sources);
+    let rule = crate::convert_output::Rule::from_settings(cx.global::<crate::settings::Settings>());
+    let dirs = rule.touched_dirs(&sources);
     job(cx, title, dirs, move |t| {
         let mut report = Report::new();
         let n = sources.len() as u32;
@@ -118,7 +119,10 @@ pub fn convert_documents(cx: &mut App, sources: Vec<PathBuf>, format: DocFormat)
             let name = rf_core::history::display_name(source);
             (t.on_progress)(n, i as u32, Some(name.clone()));
             // (the readers are our own safe Rust; a panic in one still ends only this file where panics unwind)
-            let result = std::panic::catch_unwind(|| rf_convert::convert_document_file(source, format)).unwrap_or_else(|_| Err(anyhow::anyhow!("the file could not be read")));
+            let result = std::panic::catch_unwind(|| rf_convert::convert_document_file(source, format))
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("the file could not be read")))
+                // (then to where Settings puts converted files)
+                .and_then(|done| crate::convert_output::finish_many(source, &done.files, &rule, false).map(|_| done));
             match result {
                 Ok(done) => report.note(&name, sources.len() > 1, &done.notes),
                 Err(e) => {

@@ -1830,6 +1830,120 @@ fn choose_run_mode(to: crate::run_mode::Mode, now: crate::run_mode::Facts, guard
     }
 }
 
+/// The converter's own settings (Filee's customisation, for the converter of our own, 2026-12-17): Ctrl + drag, the ring's formats,
+/// and where converted files go (`convert_output`). Under the ring's switch, in the context menu's part.
+fn converter_cards(v: &mut Vec<AnyElement>, p: &Palette, s: &Settings, cx: &mut App) {
+    use crate::settings::{ConvertClash, ConvertPlace};
+    v.push(card(
+        p,
+        L::MousePointer,
+        t!("Ctrl ile sürükleyince halka hemen açılsın"),
+        Some(t!("Ctrl tuşunu basılı tutarak dosyaları sürüklemeye başlayınca biçimler beklemeden imlecin çevresinde açılır.")),
+        sw("convert-ring-ctrl", p, s.menu.convert_ring_ctrl, |s, v| s.menu.convert_ring_ctrl = v),
+    ));
+    let hidden = s.convert_ring_hidden.clone();
+    let pp = *p;
+    v.push(expander(
+        "ring-formats",
+        p,
+        L::ChartPie,
+        t!("Halkadaki resim biçimleri"),
+        Some(t!("Kapalı biçimler halkada gösterilmez; sağ tık menüsündeki Dönüştür'de durur.")),
+        None,
+        move || {
+            rf_convert::PictureFormat::ALL
+                .iter()
+                .enumerate()
+                .map(|(i, f)| {
+                    let label = f.label();
+                    let on = !hidden.iter().any(|h| h.eq_ignore_ascii_case(label));
+                    sub(&pp, label, None, switch(("ring-fmt", i), &pp, on, move |_, cx| {
+                        settings::update(cx, |s| {
+                            if on {
+                                s.convert_ring_hidden.push(label.to_string());
+                            } else {
+                                s.convert_ring_hidden.retain(|h| !h.eq_ignore_ascii_case(label));
+                            }
+                        })
+                    }))
+                })
+                .collect()
+        },
+        cx,
+    ));
+    v.push(card(
+        p,
+        L::FolderOutput,
+        t!("Dönüştürülen dosyaların yeri"),
+        Some(t!("Resimler, ses, video, tablolar ve belgeler için. PDF sayfaları ve tek PDF'te birleşen resimler özgün dosyanın yanına yazılır.")),
+        dropdown(
+            "convert-place",
+            p,
+            s.convert_place,
+            vec![
+                (ConvertPlace::Beside, t!("Özgün dosyanın yanına").into()),
+                (ConvertPlace::Subfolder, t!("Yanındaki \"Dönüştürülenler\" klasörüne").into()),
+                (ConvertPlace::Folder, t!("Seçtiğim klasöre").into()),
+            ],
+            |s, v| s.convert_place = v,
+        ),
+    ));
+    if s.convert_place == ConvertPlace::Folder {
+        let chosen = s.convert_folder.trim().to_string();
+        let shown = if chosen.is_empty() { t!("Henüz klasör seçilmedi: dosyalar özgün dosyanın yanına yazılır").to_string() } else { chosen };
+        v.push(card(
+            p,
+            L::FolderOpen,
+            t!("Dönüştürülenlerin klasörü"),
+            Some(shown.as_str()),
+            button("convert-folder", p, t!("Değiştir…"), |_, cx| {
+                let (tx, rx) = futures::channel::oneshot::channel::<Option<std::path::PathBuf>>();
+                let title = t!("Dönüştürülen dosyaların klasörünü seçin");
+                rf_win::sta::run(move |owner| {
+                    let _ = tx.send(rf_win::dialogs::pick(owner, title, rf_win::dialogs::Pick::Folder));
+                });
+                cx.spawn(async move |cx| {
+                    if let Ok(Some(path)) = rx.await {
+                        let _ = cx.update(|cx| settings::update(cx, |s| s.convert_folder = path.to_string_lossy().into_owned()));
+                    }
+                })
+                .detach();
+            }),
+        ));
+    }
+    v.push(card(
+        p,
+        L::Files,
+        t!("Ad zaten varsa"),
+        None,
+        dropdown(
+            "convert-clash",
+            p,
+            s.convert_clash,
+            vec![
+                (ConvertClash::Number, t!("Numara ekle").into()),
+                (ConvertClash::Skip, t!("Yenisini kaydetme").into()),
+                (ConvertClash::Replace, t!("Eskisini Geri Dönüşüm Kutusu'na taşı").into()),
+            ],
+            |s, v| s.convert_clash = v,
+        ),
+    ));
+    v.push(card(
+        p,
+        L::Trash,
+        t!("Dönüştürdükten sonra özgün dosyayı Geri Dönüşüm Kutusu'na taşı"),
+        Some(t!("Yalnızca dönüştürülen dosya kaydedildiyse. Geri Dönüşüm Kutusu'ndan geri alınabilir.")),
+        sw("convert-recycle", p, s.convert_recycle_originals, |s, v| s.convert_recycle_originals = v),
+    ));
+    v.push(card(
+        p,
+        L::Minimize2,
+        t!("Resmi yalnızca küçüldüyse kaydet"),
+        Some(t!("Dönüştürülen resim özgün dosyadan büyük ya da aynı boyutta çıkarsa kaydedilmez.")),
+        sw("convert-only-smaller", p, s.convert_only_smaller, |s, v| s.convert_only_smaller = v),
+    ));
+}
+
 fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let mut v = vec![
         card(
@@ -2168,6 +2282,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Bir dosyaya orta tıklayınca ya da dosyaları sürüklerken geldikleri klasörde bir an durunca biçimler imlecin çevresinde açılır. Bir biçimde uzun durunca dönüştürme ayarları açılır.")),
         sw("convert-ring", p, s.menu.convert_ring, |s, v| s.menu.convert_ring = v),
     ));
+    converter_cards(&mut v, p, s, cx);
     v.push(card(
         p,
         L::Ellipsis,
