@@ -8,6 +8,9 @@ pub const EN: &[(&str, &str)] = &[
     ("GitHub şu anda çok fazla istek alıyor. Biraz sonra kendiliğinden yeniden denenecek.", "GitHub is getting too many requests right now. It will try again by itself in a while."),
     ("Güncelleme bilgisi bulunamadı. Biraz sonra yeniden denenecek.", "The update information was not found. It will try again in a while."),
     ("GitHub'a ulaşılamadı. İnternet bağlantınızı kontrol edin.", "GitHub could not be reached. Check your internet connection."),
+    // a compression's finished card (status_center.rs)
+    ("Videolar, fotoğraflar, müzik ve arşivler zaten sıkıştırılmıştır; hiçbir zip onları küçültemez. Bir videoyu küçültmek için Dönüştür ile MP4'e (HEVC) çevirin.", "Videos, photos, music and archives are already compressed; no zip can make them smaller. To make a video smaller, use Convert to turn it into MP4 (HEVC)."),
+    ("daha küçük", "smaller"),
     // DS Explorer's license (license.rs, Settings › About)
     ("Anahtarı yapıştır", "Paste key"),
     ("Bilgisayarları yönet", "Manage PCs"),

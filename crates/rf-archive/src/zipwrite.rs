@@ -67,6 +67,28 @@ fn unix_secs(t: Option<SystemTime>) -> Option<u32> {
     t?.duration_since(SystemTime::UNIX_EPOCH).ok().and_then(|d| u32::try_from(d.as_secs()).ok())
 }
 
+/// Kinds whose content is already compressed by their own format: videos, pictures, music, archives and Office/ODF documents
+/// (zips inside). Deflate cannot make them smaller, so they are stored as they are.
+///
+/// WHY (the user, 2026-12-17: "i have zip a 6.01 gb file and the zip file size was the same 6.01 gb"): a video does not shrink
+/// in a zip, with any program. Deflating it gave the same size after minutes of work on every core; storing it gives that size
+/// at the speed of the copy. (WinRAR does the same for its list of such kinds.)
+const ALREADY_PACKED: &[&str] = &[
+    "mp4", "m4v", "mkv", "mov", "avi", "webm", "wmv", "flv", "mpg", "mpeg", "ts", "m2ts", "mts", "3gp", "vob", "heic", "heif", "jpg",
+    "jpeg", "png", "gif", "webp", "avif", "jxl", "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wma", "zip", "7z", "rar", "gz",
+    "tgz", "bz2", "xz", "zst", "lz4", "lzma", "cab", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "jar", "apk", "appx",
+    "msix", "nupkg", "whl",
+];
+
+fn already_packed(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ALREADY_PACKED.iter().any(|k| k.eq_ignore_ascii_case(e)))
+}
+
+/// The level a file is written at: stored when it is [`already_packed`].
+fn level_for(path: &Path, level: u32) -> u32 {
+    if already_packed(path) { 0 } else { level }
+}
+
 /// Reads and compresses one file in memory (stored when Deflate doesn't help).
 fn pack(path: &Path, level: u32) -> Result<Packed> {
     let raw = std::fs::read(path).with_context(|| crate::tr::tr("Dosya okunamadı: {path}").replace("{path}", &path.display().to_string()))?;
@@ -299,7 +321,7 @@ fn central_entry(w: &Written, force64: bool) -> Vec<u8> {
 /// Writes `items` as a ZIP to `part`. `force64` (tests) writes every ZIP64 record.
 pub(crate) fn write(items: &[Item], part: &mut crate::Part, level: u32, ctx: &mut CompressCtx, force64: bool) -> Result<()> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 32);
-    let pack_one = |item: &Item| pack(&item.path, level);
+    let pack_one = |item: &Item| pack(&item.path, level_for(&item.path, level));
     let pool = Pool::new(items, &pack_one);
     let shown = part.path().display().to_string();
     let mut out = Out { w: BufWriter::with_capacity(1 << 20, part), pos: 0 };
@@ -343,7 +365,7 @@ pub(crate) fn write(items: &[Item], part: &mut crate::Part, level: u32, ctx: &mu
                     pool.release(i);
                     ctx.done += w.size;
                 } else {
-                    stream_big(&mut out, &mut w, item, level, ctx)?;
+                    stream_big(&mut out, &mut w, item, level_for(&item.path, level), ctx)?;
                 }
                 ctx.emit(false);
                 written.push(w);
@@ -559,6 +581,37 @@ mod tests {
             write_at(&items(&root), &arch, level, &mut ctx(&mut p, &c), false).unwrap();
             check(&arch, &root);
         }
+        let _ = fs::remove_dir_all(&b);
+    }
+
+    #[test]
+    fn videos_pictures_and_archives_are_stored_and_text_is_compressed() {
+        let b = base("packed");
+        let root = b.join("kaynak");
+        fs::create_dir_all(&root).unwrap();
+        // the same compressible bytes under both names: only the name decides
+        let text = "satır satır aynı sözler, çok iyi sıkışır\n".repeat(20_000);
+        for name in ["film.MKV", "foto.jpg", "eski.zip", "notlar.txt"] {
+            fs::write(root.join(name), &text).unwrap();
+        }
+        let arch = b.join("p.zip");
+        let (mut p, c) = (|_| {}, || false);
+        write_at(&items(&root), &arch, 6, &mut ctx(&mut p, &c), false).unwrap();
+        check(&arch, &root);
+        let mut za = zip::ZipArchive::new(fs::File::open(&arch).unwrap()).unwrap();
+        for i in 0..za.len() {
+            let f = za.by_index(i).unwrap();
+            let name = f.name().unwrap().to_string();
+            if f.is_dir() {
+                continue;
+            }
+            if name.ends_with("notlar.txt") {
+                assert!(f.compressed_size() * 10 < f.size(), "{name}: text is compressed");
+            } else {
+                assert_eq!(f.compressed_size(), f.size(), "{name}: stored as it is");
+            }
+        }
+        assert!(super::already_packed(Path::new("a/b/Video.Mp4")) && !super::already_packed(Path::new("a.txt")) && !super::already_packed(Path::new("mp4")));
         let _ = fs::remove_dir_all(&b);
     }
 

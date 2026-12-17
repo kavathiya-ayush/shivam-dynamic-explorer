@@ -1546,18 +1546,63 @@ fn extract_now(cx: &mut App, archive: std::path::PathBuf, to: ExtractTo) {
 
 /// Creates an archive with options: a password, a 7z dictionary size, parts of a given size.
 pub fn compress_opts(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std::path::PathBuf, format: rf_archive::Format, level: u32, opts: rf_archive::CompressOptions) {
+    compress_job(cx, sources, dest, level, move |sources, dest, prog, cancelled| rf_archive::compress_with(sources, dest, format, level, &opts, prog, cancelled));
+}
+
+/// A compression in the Status Center; its finished card says how much smaller the archive came out ([`compress_done_words`]).
+/// (`level` 0 stores on purpose, "Paste as one .zip package": its card gives the sizes without the note about compressed kinds.)
+fn compress_job(
+    cx: &mut App,
+    sources: Vec<std::path::PathBuf>,
+    dest: std::path::PathBuf,
+    level: u32,
+    run: impl FnOnce(&[std::path::PathBuf], &Path, &mut dyn FnMut(rf_archive::Progress), &dyn Fn() -> bool) -> anyhow::Result<rf_archive::CompressStats>
+        + Send
+        + 'static,
+) {
     let title = format!("{} {} → {}", t!("Sıkıştırılıyor:"), named(&sources), short(&dest));
     let (reread, noted) = reread_after();
-    start_with(cx, title, move |t| {
+    let sizes: Arc<std::sync::Mutex<Option<rf_archive::CompressStats>>> = Default::default();
+    let id = std::rc::Rc::new(std::cell::Cell::new(0u64));
+    let (sizes_done, id_done) = (sizes.clone(), id.clone());
+    let got = start_with_id(cx, title, move |t| {
         noted.note_made(&dest.parent().map(|p| vec![p.to_path_buf()]).unwrap_or_default());
         let cancel = t.cancel.clone();
         let mut prog = archive_progress(&t);
-        match rf_archive::compress_with(&sources, &dest, format, level, &opts, &mut prog, &|| cancel.load(Ordering::Relaxed)) {
-            Ok(_) => Ok(true),
+        match run(&sources, &dest, &mut prog, &|| cancel.load(Ordering::Relaxed)) {
+            Ok(stats) => {
+                *sizes.lock().unwrap_or_else(|e| e.into_inner()) = Some(stats);
+                Ok(true)
+            }
             Err(e) if e.downcast_ref::<rf_archive::Cancelled>().is_some() => Ok(false),
             Err(e) => Err(e),
         }
-    }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
+    }, Some(Box::new(move |ok, cx: &mut App| {
+        reread(cx);
+        let stats = sizes_done.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let (true, Some(st)) = (ok, stats) {
+            set_result(cx, id_done.get(), Some(compress_done_words(&st.path, st.bytes, st.archive_bytes, level > 0)), None);
+        }
+    })));
+    id.set(got);
+}
+
+/// The finished card of a compression: "film.zip · 6,01 GB → 534 KB · 96% smaller", and when it barely got smaller, why: videos,
+/// pictures, music and archives are compressed already. WHY (the user, 2026-12-17: "i have zip a 6.01 gb file and the zip file
+/// size was the same 6.01 gb so our zip feature is not working"): the card said only that it was done, so a video that cannot
+/// shrink in any zip looked like a broken compressor.
+fn compress_done_words(dest: &Path, input: u64, output: u64, compressed: bool) -> String {
+    let name = dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let sizes = format!("{name} · {} → {}", rf_core::format::size(input), rf_core::format::size(output));
+    if input == 0 || output == 0 || !compressed {
+        return sizes;
+    }
+    let saved = 1.0 - output as f64 / input as f64;
+    if saved < 0.05 {
+        format!("{sizes} · {}", t!("Videolar, fotoğraflar, müzik ve arşivler zaten sıkıştırılmıştır; hiçbir zip onları küçültemez. Bir videoyu küçültmek için Dönüştür ile MP4'e (HEVC) çevirin."))
+    } else {
+        format!("{sizes} · {} {}", crate::i18n::pct((saved * 100.0) as f32), t!("daha küçük"))
+    }
 }
 
 /// RAR through WinRAR's Rar.exe (`level` 0…9).
@@ -1582,18 +1627,7 @@ pub fn compress(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std::path:
 
 /// `level`: 0 store … 9 smallest.
 pub fn compress_level(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std::path::PathBuf, format: rf_archive::Format, level: u32) {
-    let title = format!("{} {} → {}", t!("Sıkıştırılıyor:"), named(&sources), short(&dest));
-    let (reread, noted) = reread_after();
-    start_with(cx, title, move |t| {
-        noted.note_made(&dest.parent().map(|p| vec![p.to_path_buf()]).unwrap_or_default());
-        let cancel = t.cancel.clone();
-        let mut prog = archive_progress(&t);
-        match rf_archive::compress(&sources, &dest, format, level, &mut prog, &|| cancel.load(Ordering::Relaxed)) {
-            Ok(_) => Ok(true),
-            Err(e) if e.downcast_ref::<rf_archive::Cancelled>().is_some() => Ok(false),
-            Err(e) => Err(e),
-        }
-    }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
+    compress_job(cx, sources, dest, level, move |sources, dest, prog, cancelled| rf_archive::compress(sources, dest, format, level, prog, cancelled));
 }
 
 /// Pictures written in another format next to their originals (the converter). Nothing is replaced: a name that is taken gets a
