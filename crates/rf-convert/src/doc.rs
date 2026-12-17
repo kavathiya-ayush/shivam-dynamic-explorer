@@ -315,9 +315,13 @@ text ![a picture](pic.png) and ![web](https://example.com/x.png)
         assert_eq!(again.files, [dir.join("doc (2).docx")]);
         // a pair that is not offered is an error, and nothing is written for it
         assert!(convert_document_file(&dir.join("doc.md"), DocFormat::Epub).is_err());
-        assert!(convert_document_file(&dir.join("doc.docx"), DocFormat::Pdf).is_err());
+        assert!(convert_document_file(&dir.join("doc.docx"), DocFormat::Docx).is_err());
         if crate::pdf::system_fonts().is_some() {
             let pdf = convert_document_file(&dir.join("doc.md"), DocFormat::Pdf).unwrap();
+            assert!(std::fs::read(&pdf.files[0]).unwrap().starts_with(b"%PDF-1.5"));
+            // a Word file into a PDF too, picture and all
+            let pdf = convert_document_file(&dir.join("doc.docx"), DocFormat::Pdf).unwrap();
+            assert_eq!(pdf.files, [dir.join("doc (2).pdf")]);
             assert!(std::fs::read(&pdf.files[0]).unwrap().starts_with(b"%PDF-1.5"));
         }
         let _ = std::fs::remove_dir_all(&dir);
