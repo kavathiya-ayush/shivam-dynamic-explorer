@@ -1443,6 +1443,12 @@ fn file_system_of(path: &Path) -> Option<String> {
     Some(String::from_utf16_lossy(&fs[..fs.iter().position(|&c| c == 0).unwrap_or(fs.len())]))
 }
 
+/// Whether the drive `path` is on is formatted FAT or FAT32, which can't hold a file of 4 GB or more ([`FAT_MAX_FILE`]). Asks
+/// the system: not on the interface thread.
+pub fn on_fat_drive(path: &Path) -> bool {
+    file_system_of(path).is_some_and(|fs| is_fat(&fs))
+}
+
 /// FAT, FAT12, FAT16 and FAT32 (not exFAT, which holds files of any size).
 fn is_fat(fs: &str) -> bool {
     matches!(fs.to_ascii_uppercase().as_str(), "FAT" | "FAT12" | "FAT16" | "FAT32")

@@ -903,6 +903,13 @@ impl FolderView {
         let in_archive = crate::archive_view::split(dir).is_some() && !dir.is_dir();
         if !in_archive {
             v.push(Item::action(t!("Kısayol yapıştır"), icon(L::ClipboardPaste), act(me, |v, w, cx| v.paste_shortcuts(w, cx))).enabled(rf_win::clipboard::has_files()));
+            // many small files to a USB stick: one package is far faster than file by file (`FolderView::paste_as_package`)
+            if !rf_win::ftp::is_remote(dir) {
+                v.push(
+                    Item::action(t!("Tek .zip paketi olarak yapıştır (çok sayıda küçük dosyada daha hızlı)"), icon(L::FileArchive), act(me, |v, w, cx| v.paste_as_package(w, cx)))
+                        .enabled(rf_win::clipboard::has_files()),
+                );
+            }
         }
         // HyperDownload installed: a link downloaded into this folder (it was only in the command palette)
         if !in_archive && !rf_win::ftp::is_remote(dir) && crate::addons::installed(crate::hyperdownload::ID).is_some() {

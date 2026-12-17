@@ -1,6 +1,8 @@
 //! English translations: (Turkish source string, English). Generated table; keep keys unique.
 
 pub const EN: &[(&str, &str)] = &[
+    ("Tek .zip paketi olarak yapıştır (çok sayıda küçük dosyada daha hızlı)", "Paste as one .zip package (faster for many small files)"),
+    ("Paket", "Package"),
     ("Geri Dönüşüm Kutusu boşaltılıyor…", "Emptying the Recycle Bin…"),
     ("Kalıcı olarak siliniyor…", "Deleting permanently…"),
     ("Geri yükleniyor…", "Restoring…"),

@@ -643,6 +643,43 @@ impl FolderView {
         .detach();
     }
 
+    /// "Paste as one .zip package": what was copied goes into this folder as one zip file, stored without compression, instead of
+    /// file by file. WHY (2026-12-17, the user: "we want the full speed"): to a USB stick most of a copy of many small files is the
+    /// stick writing each file's own records (FAT32), measured at 30 to 70 s for 2,000 files of 4 KB where one file of the same
+    /// size takes under a second; one package is one file to write. Stored (level 0): nothing to wait for while packing, and
+    /// photos and videos don't get smaller anyway. On a FAT32 drive the package is written in parts under 4 GB
+    /// (`name.zip.001`, `.002`: DS Explorer and 7-Zip open them), since the drive can't hold a bigger file. The originals stay
+    /// where they are, also after Cut. Windows opens a one-part package as a folder; DS Explorer opens both.
+    pub fn paste_as_package(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.shell_read_only(cx) {
+            return;
+        }
+        let Some(dir) = self.current_dir() else { return };
+        if rf_win::ftp::is_remote(&dir) {
+            return;
+        }
+        let (tx, rx) = oneshot::channel();
+        rf_win::sta::run_clipboard(move |owner| {
+            let _ = tx.send(rf_win::clipboard::get_files(owner).map_err(|e| log::warn!("paste as package: {e:#}")).ok().flatten());
+        });
+        cx.spawn(async move |_, cx| {
+            let Ok(Some((sources, _))) = rx.await else { return };
+            if sources.is_empty() {
+                return;
+            }
+            let dest = dir.join(format!("{}.zip", package_stem(&sources)));
+            // (asking the drive what it is formatted as: off the interface thread)
+            let fat_dir = dir.clone();
+            let fat = cx.background_spawn(async move { rf_win::fastcopy::on_fat_drive(&fat_dir) }).await;
+            let opts = rf_archive::CompressOptions {
+                volume_size: fat.then_some(rf_win::fastcopy::FAT_MAX_FILE - (1 << 20)),
+                ..Default::default()
+            };
+            let _ = cx.update(|cx| crate::status_center::compress_opts(cx, sources, dest, rf_archive::Format::Zip, 0, opts));
+        })
+        .detach();
+    }
+
     pub(crate) fn paste_to(&mut self, dir: PathBuf, _window: &mut Window, cx: &mut Context<Self>) {
         // a copy from a phone still pulling its files (issue 475): the paste waits for it (the Status Center shows that copy going on)
         // and then goes on by itself
@@ -2095,6 +2132,25 @@ mod tests {
 
 /// Makes a shortcut (.lnk) in `dir` to each of `paths`, never over an existing file ("x.lnk", "x (2).lnk", …), and records them for
 /// Ctrl+Z. Blocks (the shell, the disk): worker thread only.
+/// The name of a package made by [`FolderView::paste_as_package`], without ".zip": the one item's own name ("Wedding" for a folder,
+/// "notes" for notes.txt), else the folder the items were copied from ("Shoot 12"), else "Paket". A name that is taken gets a free
+/// one when it is written (`rf_archive::compress_with`).
+pub(crate) fn package_stem(sources: &[std::path::PathBuf]) -> String {
+    let name_of = |p: &std::path::Path, stem: bool| {
+        let n = if stem && p.is_file() { p.file_stem() } else { p.file_name() };
+        n.map(|n| n.to_string_lossy().trim().to_string()).filter(|n| !n.is_empty())
+    };
+    let named = match sources {
+        [] => None,
+        [one] => name_of(one, true),
+        many => {
+            let parent = many[0].parent();
+            parent.filter(|d| many.iter().all(|s| s.parent() == Some(*d))).and_then(|d| name_of(d, false)).filter(|n| !n.ends_with(':'))
+        }
+    };
+    named.unwrap_or_else(|| t!("Paket").to_string())
+}
+
 pub(crate) fn make_shortcuts(paths: &[std::path::PathBuf], dir: &std::path::Path) {
     let mut made = Vec::new();
     for p in paths {
@@ -2216,5 +2272,30 @@ mod hidden_ext_tests {
         assert_eq!(hidden_ext_for(&dir("dir.lnk"), no_links), None);
         assert_eq!(hidden_ext_for(&file(".lnk"), no_links), None);
         assert_eq!(hidden_ext_for(&file("report.pdf"), none).as_deref(), Some(".pdf"));
+    }
+}
+
+#[cfg(test)]
+mod package_tests {
+    use super::package_stem;
+    use std::path::PathBuf;
+
+    /// A package made by "Paste as one .zip package" is named after what went into it.
+    #[test]
+    fn a_package_is_named_after_its_one_item_or_the_folder_its_items_came_from() {
+        let dir = std::env::temp_dir().join(format!("ds-package-name-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Shoot 12").join("Wedding")).unwrap();
+        let file = dir.join("Shoot 12").join("notes.txt");
+        std::fs::write(&file, b"x").unwrap();
+        // one file: its name without its extension; one folder: its name
+        assert_eq!(package_stem(&[file.clone()]), "notes");
+        assert_eq!(package_stem(&[dir.join("Shoot 12").join("Wedding")]), "Wedding");
+        // several from one folder: that folder's name
+        assert_eq!(package_stem(&[file.clone(), dir.join("Shoot 12").join("Wedding")]), "Shoot 12");
+        // several from different folders, or nothing: the default name
+        let other = PathBuf::from(r"C:\Elsewhere\a.jpg");
+        assert_eq!(package_stem(&[file, other]), crate::t!("Paket"));
+        assert_eq!(package_stem(&[]), crate::t!("Paket"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
