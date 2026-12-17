@@ -22,6 +22,10 @@ use crate::theme::{self, Palette};
 const SITE: &str = "https://shivam-dynamic.vercel.app";
 /// Turn on once the site stores results at `POST /api/r` (answers `{"url": "<SITE>/r/<id>"}`).
 const SHORT_LINK_API: bool = false;
+/// Turn on once the site has a page that shows a result from its link (`<SITE>/r/<the result, base64url>`). WHY off (2026-12-17):
+/// shivam-dynamic.vercel.app answers 404 to every /r/ address, so whoever opened a shared result found an error page; until it can
+/// show them, the numbers travel in the shared text and the link leads to the site.
+const SITE_SHOWS_RESULTS: bool = false;
 const REPO: &str = "https://github.com/kavathiya-ayush/shivam-dynamic-explorer";
 /// One dot of the race track stands for this long.
 const DOT_MS: f64 = 20.0;
@@ -412,7 +416,7 @@ pub(crate) fn share_link(r: &Results) -> String {
 pub(crate) fn short_link(r: &Results) -> String {
     // The DS Explorer site has no /api/r endpoint (yet): nothing is uploaded, the link carries the result itself.
     if !SHORT_LINK_API {
-        return share_link(r);
+        return if SITE_SHOWS_RESULTS { share_link(r) } else { SITE.to_string() };
     }
     static CACHE: std::sync::Mutex<Option<(i64, String)>> = std::sync::Mutex::new(None);
     if let Some((when, url)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -481,7 +485,10 @@ fn summary_text(r: &Results, link: &str) -> String {
     if any_shared {
         lines.push(format!("* {}", t!("uygulama zaten çalışıyordu (sıfırdan açılış değil)")));
     }
-    lines.push(format!("{} {}", t!("Sonuçlar:"), link));
+    // (the link is the site itself while it shows no results, `SITE_SHOWS_RESULTS`: said once)
+    if link != SITE {
+        lines.push(format!("{} {}", t!("Sonuçlar:"), link));
+    }
     lines.push(format!("{} {SITE}", t!("Ücretsiz ve açık kaynak:")));
     lines.join("\n")
 }
