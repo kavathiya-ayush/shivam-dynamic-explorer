@@ -9105,18 +9105,11 @@ impl FolderView {
                         .children(compare_marks.as_ref().and_then(|m| self.compare_mark_of(m, ei)).map(|m| compare::badge(m, vi)))
                         // (not while the rename box is there: it took half the column with the box, which then showed only part
                         // of the name and scrolled it, issue 449)
-                        // Right-clicking the blank space to the right of the name opens the folder's background menu, like File Explorer (issue 2553).
-                        .when(!renaming_row, |d| {
-                            d.child(
-                                div()
-                                    .flex_1()
-                                    .h_full()
-                                    .on_mouse_down(
-                                        MouseButton::Right,
-                                        cx.listener(|this, _: &MouseDownEvent, window, cx| this.on_background_right_down(window, cx)),
-                                    ),
-                            )
-                        })
+                        // The blank space to the right of the name is part of the row: a right click there opens the item's menu.
+                        // It opened the folder's background menu (issue 2553, as File Explorer does), so a right click on a selected
+                        // row beside its name lost the selection's menu. Settings → "Select only by the name and icon in Details view"
+                        // still gives File Explorer's way: the row then ignores a press off the name and the list takes it.
+                        .when(!renaming_row, |d| d.child(div().flex_1().h_full()))
                         .children(cloud_badge),
                 )
                 // the columns after Name: clipped to what the pane shows and scrolled sideways together (issues 342, 372)
