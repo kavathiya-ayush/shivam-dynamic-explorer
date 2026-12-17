@@ -597,20 +597,25 @@ mod tests {
         let arch = b.join("p.zip");
         let (mut p, c) = (|_| {}, || false);
         write_at(&items(&root), &arch, 6, &mut ctx(&mut p, &c), false).unwrap();
-        check(&arch, &root);
         let mut za = zip::ZipArchive::new(fs::File::open(&arch).unwrap()).unwrap();
+        let mut files = 0;
         for i in 0..za.len() {
-            let f = za.by_index(i).unwrap();
+            let mut f = za.by_index(i).unwrap();
             let name = f.name().unwrap().to_string();
             if f.is_dir() {
                 continue;
             }
+            let mut got = Vec::new();
+            f.read_to_end(&mut got).unwrap();
+            assert_eq!(got, text.as_bytes(), "{name}: read back as written");
+            files += 1;
             if name.ends_with("notlar.txt") {
                 assert!(f.compressed_size() * 10 < f.size(), "{name}: text is compressed");
             } else {
                 assert_eq!(f.compressed_size(), f.size(), "{name}: stored as it is");
             }
         }
+        assert_eq!(files, 4);
         assert!(super::already_packed(Path::new("a/b/Video.Mp4")) && !super::already_packed(Path::new("a.txt")) && !super::already_packed(Path::new("mp4")));
         let _ = fs::remove_dir_all(&b);
     }
