@@ -2190,7 +2190,13 @@ impl Workspace {
             None => this.open_tab(startup_folder(&prefs).map(Location::Path).unwrap_or(Location::Home), window, cx),
         }
         if let Some(loc) = extra_tab {
-            this.open_tab(loc, window, cx);
+            // A restored tab already at the place Win+E names is brought forward instead of a second one beside it. WHY: with the
+            // last session holding Home, every Win+E from the background opened a second Home tab, and that pair was saved and
+            // came back the next time (the user, 2026-12-17: "every time I open DS Explorer it opens two Home tabs").
+            match this.tabs.iter().position(|t| *t.left.read(cx).location() == loc) {
+                Some(ix) => this.activate(ix, window, cx),
+                None => this.open_tab(loc, window, cx),
+            }
         }
         // The tabs a window opens WITH are simply there: the opening animation is for a tab that is opened in a window one is looking
         // at. WHY: `open_tab` started it for the first tab too, so every new window spent its first third of a second growing its
