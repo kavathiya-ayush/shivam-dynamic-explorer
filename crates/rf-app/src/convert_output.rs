@@ -210,6 +210,16 @@ pub fn finish_one(source: &Path, made: anyhow::Result<PathBuf>, rule: &Rule, pic
     }
 }
 
+/// [`finish`] alone, for the picture tools (a new size, a turned copy, pictures joined): the result goes where the rule puts it,
+/// but the original always stays and nothing is measured, as these are made beside it, not instead of it. An empty path when the
+/// rule left the result out.
+pub fn place_only(source: &Path, made: anyhow::Result<PathBuf>, rule: &Rule) -> anyhow::Result<PathBuf> {
+    Ok(match finish(source, &made?, rule, false)? {
+        Finished::At(p) => p,
+        Finished::SkippedTaken | Finished::SkippedLarger => PathBuf::new(),
+    })
+}
+
 /// [`finish`] for a source with several results (a workbook's sheets, a document and its pictures), then the original to the Recycle
 /// Bin once all were kept. Gives the files kept.
 pub fn finish_many(source: &Path, made: &[PathBuf], rule: &Rule, picture: bool) -> anyhow::Result<Vec<PathBuf>> {

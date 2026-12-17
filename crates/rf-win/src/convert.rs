@@ -64,6 +64,68 @@ pub fn picture(source: &Path, format: PictureFormat, options: &PictureOptions) -
     Ok(rf_convert::write_new(dir, &name, &bytes)?)
 }
 
+/// The first frame of `source` as 8-bit RGBA, decoded as [`picture`] does (Windows' codecs for RAW, a drawing at `max_side`).
+pub fn first_frame(source: &Path, max_side: Option<u32>) -> anyhow::Result<rf_convert::picture_edit::Rgba> {
+    crate::shell::ensure_com();
+    let ext = rf_convert::ext_of(source);
+    let decoded = if rf_convert::is_camera_raw(&ext) {
+        crate::look::decode::decode_raw_whole(source)?
+    } else if matches!(ext.as_str(), "svg" | "svgz") {
+        crate::look::decode::decode_svg_whole(source, max_side.unwrap_or(4096))?
+    } else {
+        crate::look::decode::decode_whole(source)?
+    };
+    let (frame, _) = decoded.frames.into_iter().next().ok_or_else(|| anyhow::anyhow!("the picture has no frame"))?;
+    let mut data = frame.data;
+    // (the decoders here give BGRA)
+    for px in data.chunks_exact_mut(4) {
+        px.swap(0, 2);
+    }
+    Ok(rf_convert::picture_edit::Rgba { width: frame.width, height: frame.height, data })
+}
+
+/// The name of a picture tool's result: the source's name, `tag` and the format's extension ("photo-1080x1080.jpg").
+fn tagged_name(source: &Path, tag: &str, format: PictureFormat) -> String {
+    let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    format!("{stem}-{tag}.{}", format.ext())
+}
+
+/// One picture tool on `source` (the converter's picture tools): `edit` done to its first frame, written as `format` next to it,
+/// in at most `max_bytes` when given. Gives the new file; the source is never changed.
+pub fn picture_edited(source: &Path, edit: &rf_convert::picture_edit::Edit, format: PictureFormat, options: &PictureOptions, max_bytes: Option<u64>, tag: &str) -> anyhow::Result<PathBuf> {
+    let dir = source.parent().ok_or_else(|| anyhow::anyhow!("{} has no folder", source.display()))?;
+    let hint = edit.size.map(|(w, h)| w.max(h)).or(options.max_side);
+    let picture = rf_convert::picture_edit::apply(first_frame(source, hint)?, edit)?;
+    let exif = exif_for(source, format, options);
+    let bytes = match max_bytes {
+        Some(max) => rf_convert::picture_edit::encode_within(picture.picture(), format, options, max)?,
+        None => rf_convert::encode_picture_with(picture.picture(), format, options, exif.as_deref())?,
+    };
+    Ok(rf_convert::write_new(dir, &tagged_name(source, tag, format), &bytes)?)
+}
+
+/// `sources` (two or more, in this order) joined into one picture of `format` next to the first: side by side or one under the
+/// other. A picture that cannot be read ends it (a joined picture with one missing is not what was asked for).
+pub fn pictures_joined(sources: &[PathBuf], join: rf_convert::picture_edit::Join, format: PictureFormat, options: &PictureOptions, cancel: &AtomicBool, progress: &(dyn Fn(u32, u32, &str) + Sync)) -> anyhow::Result<Option<PathBuf>> {
+    let first = sources.first().ok_or_else(|| anyhow::anyhow!("no pictures"))?;
+    let dir = first.parent().ok_or_else(|| anyhow::anyhow!("{} has no folder", first.display()))?;
+    let total = sources.len() as u32 + 1;
+    let mut pictures = Vec::with_capacity(sources.len());
+    for (i, s) in sources.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        progress(i as u32, total, &rf_core::history::display_name(s));
+        pictures.push(first_frame(s, Some(4096)).map_err(|e| anyhow::anyhow!("{}: {e:#}", rf_core::history::display_name(s)))?);
+    }
+    // (see-through between them where the format can be, else the background)
+    let bg = if format.keeps_transparency() { [0, 0, 0, 0] } else { [options.background[0], options.background[1], options.background[2], 255] };
+    let joined = rf_convert::picture_edit::join(pictures, join, 0, bg)?;
+    progress(sources.len() as u32, total, &rf_core::history::display_name(first));
+    let bytes = rf_convert::encode_picture(joined.picture(), format, options)?;
+    Ok(Some(rf_convert::write_new(dir, &tagged_name(first, "merged", format), &bytes)?))
+}
+
 /// What became of one file of a batch.
 pub struct Outcome {
     pub source: PathBuf,

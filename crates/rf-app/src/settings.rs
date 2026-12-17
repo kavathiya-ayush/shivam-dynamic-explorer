@@ -59,6 +59,20 @@ pub enum ConvertClash {
     Replace,
 }
 
+/// A picture size of the user's own (Settings › Context menu › Converter; `picture_tools`): shown with the built-in ones under
+/// Picture tools › Size, and in the convert ring.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PicturePreset {
+    pub width: u32,
+    /// 0: the longest side is `width`, the picture's own ratio. Else exactly `width` x `height`, cropped around the middle.
+    pub height: u32,
+    /// The extension of the format written ("jpg", "webp"); empty: the source's own.
+    pub format: String,
+    /// 1 to 100 for the lossy formats.
+    pub quality: u8,
+}
+
 /// Generic file icons: the shell's current pictures or a freedesktop pack in `icon-themes/`.
 /// Old settings have no key and stay on `Windows`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -1218,6 +1232,8 @@ pub struct Settings {
     pub convert_only_smaller: bool,
     /// The formats the convert ring leaves out, by their name on the slice ("QOI", "ICO"). The right-click menu still has them.
     pub convert_ring_hidden: Vec<String>,
+    /// The user's own picture sizes (`picture_tools`), in the order they were made.
+    pub picture_presets: Vec<PicturePreset>,
     pub smooth_scroll: bool,
 
     // ---- Appearance
@@ -2123,6 +2139,7 @@ impl Default for Settings {
             convert_recycle_originals: false,
             convert_only_smaller: false,
             convert_ring_hidden: Vec::new(),
+            picture_presets: Vec::new(),
             smooth_scroll: true,
             show_scrollbar: true,
             scrollbar_always: false,

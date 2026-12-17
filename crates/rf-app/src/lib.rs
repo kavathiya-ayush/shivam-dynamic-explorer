@@ -14,6 +14,7 @@ mod convert_video_helper;
 mod cursor_blur;
 mod convert_documents;
 mod convert_output;
+mod picture_tools;
 mod aliases;
 mod app_icon;
 mod background;

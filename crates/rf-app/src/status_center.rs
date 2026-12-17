@@ -1628,6 +1628,58 @@ pub fn convert_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, format: 
     }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
 }
 
+/// A picture tool on each of `sources` (`picture_tools`: a size, a turn, a crop, a number of bytes), a few at a time as for
+/// converting; each result a new file, put where Settings put converted files. The originals stay.
+pub fn edit_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, tool: crate::picture_tools::Tool) {
+    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), tool.label);
+    let (reread, noted) = reread_after();
+    let rule = crate::convert_output::Rule::from_settings(cx.global::<crate::settings::Settings>());
+    start_with(cx, title, move |t| {
+        noted.note_made(&rule.touched_dirs(&sources));
+        let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
+        let convert = |source: &std::path::Path| {
+            let format = tool.format_for(source);
+            let options = rf_convert::PictureOptions { quality: tool.quality, ..Default::default() };
+            crate::convert_output::place_only(source, rf_win::convert::picture_edited(source, &tool.edit, format, &options, tool.max_bytes, &tool.tag), &rule)
+        };
+        let outcomes = rf_win::convert::pictures_with(&sources, &t.cancel, &progress, &convert);
+        let failed: Vec<(String, String)> = outcomes
+            .iter()
+            .filter_map(|o| o.result.as_ref().err().map(|e| (rf_core::history::display_name(&o.source), format!("{e:#}"))))
+            .collect();
+        for (name, why) in &failed {
+            log::warn!("picture tool {}: {name}: {why}", tool.tag);
+        }
+        match failed.first() {
+            Some((name, why)) => anyhow::bail!(
+                "{}",
+                t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+            ),
+            None => Ok(outcomes.len() == sources.len()),
+        }
+    }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
+}
+
+/// Pictures joined into one (`picture_tools`), next to the first or where Settings put converted files. The originals stay.
+pub fn join_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, join: rf_convert::picture_edit::Join, format: rf_convert::PictureFormat) {
+    let title = format!("{} {} → {}", t!("Birleştiriliyor:"), named(&sources), format.label());
+    let (reread, noted) = reread_after();
+    let rule = crate::convert_output::Rule::from_settings(cx.global::<crate::settings::Settings>());
+    start_with(cx, title, move |t| {
+        noted.note_made(&rule.touched_dirs(&sources[..1.min(sources.len())]));
+        let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
+        let options = rf_convert::PictureOptions::default();
+        let Some(first) = sources.first() else { return Ok(true) };
+        match rf_win::convert::pictures_joined(&sources, join, format, &options, &t.cancel, &progress) {
+            Ok(None) => Ok(false),
+            made => {
+                crate::convert_output::place_only(first, made.map(Option::unwrap_or_default), &rule)?;
+                Ok(true)
+            }
+        }
+    }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
+}
+
 /// Archives into another archive format, each beside itself (`rf_archive::convert`; the converter's step 1e). One after another in one
 /// Status Center entry; the files that could not be converted are said at the end, as for pictures.
 pub fn convert_archives(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_archive::Format) {

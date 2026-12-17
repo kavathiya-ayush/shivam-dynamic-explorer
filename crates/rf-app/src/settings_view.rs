@@ -1871,6 +1871,32 @@ fn converter_cards(v: &mut Vec<AnyElement>, p: &Palette, s: &Settings, cx: &mut 
         },
         cx,
     ));
+    let presets = s.picture_presets.clone();
+    v.push(expander(
+        "picture-presets",
+        p,
+        L::Maximize2,
+        t!("Kendi resim boyutların"),
+        Some(t!("Sağ tık › Resim araçları › Boyut'ta ve dönüştürme halkasında görünür.")),
+        Some(button("picture-preset-add", p, t!("Ekle…"), |window, cx| crate::picture_tools::add_preset_dialog(window, cx))),
+        move || {
+            if presets.is_empty() {
+                return vec![sub(&pp, t!("Henüz yok"), None, div().into_any_element())];
+            }
+            presets
+                .iter()
+                .enumerate()
+                .map(|(i, preset)| {
+                    let gone = preset.clone();
+                    sub(&pp, &crate::picture_tools::preset_label(preset), None, button(("picture-preset-remove", i), &pp, t!("Kaldır"), move |_, cx| {
+                        let gone = gone.clone();
+                        settings::update(cx, move |s| s.picture_presets.retain(|p| *p != gone));
+                    }))
+                })
+                .collect()
+        },
+        cx,
+    ));
     v.push(card(
         p,
         L::FolderOutput,

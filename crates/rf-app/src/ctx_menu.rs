@@ -721,6 +721,10 @@ impl FolderView {
         if mp.convert && !in_archive && let Some(rows) = convert_rows(items) {
             v.push(Item::sub(t!("Dönüştür"), icon(L::Replace), rows));
         }
+        // the picture tools: sizes, turning, cropping, a smaller file, pictures joined (each a new file beside the original)
+        if mp.convert && !in_archive && let Some(tools) = crate::picture_tools::menu(items, &cx.global::<crate::settings::Settings>().picture_presets) {
+            v.push(tools);
+        }
         // a .torrent file, with HyperDownload installed: downloaded next to it
         if items.len() == 1
             && items[0].extension().is_some_and(|e| e.eq_ignore_ascii_case("torrent"))

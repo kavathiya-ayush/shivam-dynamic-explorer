@@ -175,6 +175,15 @@ pub fn targets_of(rows: Vec<Item>) -> Vec<Target> {
     out
 }
 
+/// The ring's slices for `paths`: the user's own picture sizes first (they chose them, so they are not cut off by the limit), then
+/// the Convert menu's rows, less the formats Settings leaves out.
+pub fn ring_targets(paths: &[std::path::PathBuf], s: &crate::settings::Settings) -> Vec<Target> {
+    let mut targets = targets_of(crate::picture_tools::own_preset_rows(paths, &s.picture_presets));
+    targets.extend(targets_of(crate::ctx_menu::convert_rows(paths).unwrap_or_default()));
+    leave_out_hidden(&mut targets, &s.convert_ring_hidden);
+    targets
+}
+
 /// The formats Settings leaves out of the ring (`Settings::convert_ring_hidden`), by the name on their slice. A selection whose
 /// every format is hidden gets no ring, as one with no format.
 pub fn leave_out_hidden(targets: &mut Vec<Target>, hidden: &[String]) {
