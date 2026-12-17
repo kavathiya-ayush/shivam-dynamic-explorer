@@ -1127,6 +1127,10 @@ impl FolderView {
             return;
         }
         let Some(ei) = self.cursor_entry() else { return };
+        // The item's hover card goes away: one already on its way (the pointer resting where New › Text document was clicked) opened
+        // over the name box and the rows under it while the name was typed (seen testing, 2026-12-17). None opens while a name is
+        // edited (`renaming` is checked on hover).
+        crate::hover_tip::dismiss(cx);
         let e = self.entry(ei);
         // Extensions hidden: edit only the name and keep the extension (as Explorer does)
         let name = match self.hidden_extension(ei, cx) {
