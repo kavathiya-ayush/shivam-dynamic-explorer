@@ -11,8 +11,13 @@ use anyhow::{Context as _, anyhow, bail};
 use crate::proto::{self, Answer, Done, FileHeader, Hello, Item, Outcome, PairConfirm, Purpose, SpeedReport};
 use crate::{EstimateSource, Inner, Offer, SpeedResult, TransferResult, Visibility};
 
-/// Files sent at once, each on its own stream.
-const PARALLEL: usize = 4;
+/// Files sent at once, each on its own stream, counted in shares: a small file takes one share and a big one `BIG_SHARE`, so up to
+/// 32 small files move at once but no more than 4 big ones (more than 4 big files at once only made a hard disk seek between them).
+/// Four at a time of everything left a folder of thousands of small files waiting on each file's opening and creating, 4 at a time.
+const PARALLEL: usize = 32;
+const BIG_SHARE: u32 = 8;
+/// From this size a file is a big one.
+const BIG_FILE: u64 = 8 << 20;
 const CHUNK: usize = 1 << 20;
 /// What the sender reads and the receiver writes at a time.
 const BLOCK: usize = 4 << 20;
@@ -142,8 +147,9 @@ async fn send_inner(inner: &Arc<Inner>, tid: u64, addrs: &[SocketAddr], peer_id:
         let Some(source) = source.clone() else { continue };
         let offset = answer.resume.get(index).copied().unwrap_or(0).min(item.size);
         let (conn, sem, done) = (conn.clone(), sem.clone(), done.clone());
+        let share = if item.size >= BIG_FILE { BIG_SHARE } else { 1 };
         tasks.push(tokio::spawn(async move {
-            let _permit = sem.acquire_owned().await?;
+            let _permit = sem.acquire_many_owned(share).await?;
             send_file(&conn, index as u32, &source, offset, &done).await
         }));
     }
@@ -180,6 +186,8 @@ async fn send_file(conn: &quinn::Connection, index: u32, path: &Path, offset: u6
     let reader = tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
         use std::io::Read as _;
         let mut file = std::fs::File::open(&path).with_context(|| format!("cannot open {}", path.display()))?;
+        // (a block no bigger than the file: a 4 MB buffer made and zeroed for each small file cost more than sending it)
+        let block = file.metadata().map(|m| m.len().saturating_add(1).min(BLOCK as u64) as usize).unwrap_or(BLOCK);
         let mut hasher = blake3::Hasher::new();
         // (the part the other side already has still counts in the hash)
         if offset > 0 {
@@ -194,7 +202,7 @@ async fn send_file(conn: &quinn::Connection, index: u32, path: &Path, offset: u6
             }
         }
         loop {
-            let mut buf = vec![0u8; BLOCK];
+            let mut buf = vec![0u8; block];
             let n = read_full(&mut file, &mut buf)?;
             if n == 0 {
                 break;
@@ -410,6 +418,8 @@ async fn receive(
             // the file is written, and hashed as it is written, on a thread of its own (the network hands over small pieces: one
             // trip to the runtime's file threads each cost a fifth of the speed, and hashing it all again at the end took minutes)
             let offset = header.offset;
+            // (a buffer no bigger than what is left of the file, for the same reason as the sender's block)
+            let buffer = (sizes[index] - offset).saturating_add(1).min(BLOCK as u64) as usize;
             let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(1024);
             let path = stage.clone();
             let writer = tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
@@ -430,7 +440,7 @@ async fn receive(
                     }
                 }
                 file.seek(std::io::SeekFrom::Start(offset))?;
-                let mut out = std::io::BufWriter::with_capacity(BLOCK, file);
+                let mut out = std::io::BufWriter::with_capacity(buffer, file);
                 while let Some(piece) = rx.blocking_recv() {
                     hasher.update(&piece);
                     out.write_all(&piece)?;
