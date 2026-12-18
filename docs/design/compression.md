@@ -128,8 +128,19 @@ DS Explorer already has most of it. Ideas not in the code yet:
   gives about how much Make smaller would win, by kind, then its children with the most to win first, each with "Make smaller…".
   It's counted from the tree the page already has, on a background thread; the disk isn't read again.
 
+- **D, secure delete.** Shift+right-click › "Secure delete…" (`rf_core::shred`, `crates/rf-app/src/secure_delete.rs`): one pass
+  of random data, flushed, the file cut and renamed, then deleted; links are removed, never followed. It asks first and says what
+  an SSD, a USB stick, shadow copies and backups may keep.
+- **D, smart folders.** Right-click empty space in search results › "Pin this search to the sidebar". The pin is a Windows
+  `search-ms:` link among the pinned paths (`rf_core::history::search_ms`); `FolderView::navigate` turns it back into the search.
+  The search knows names, `ext:` and `kind:`, not size or date yet, so "files over 1 GB" needs those filters first.
+
 ## Still to decide
 
-- The rest of C and D (zstd-in-zip, smart folders, secure delete, send to phone), and in what order.
+- **zstd inside a zip** needs the `zip` crate's `zstd` feature to read such zips (a Cargo.lock change), and File Explorer can't
+  open them: ask the user.
+- **Send to phone** without an app on the phone (a QR code and a page on the local network) needs a QR library (a new dependency)
+  and opens a network port: ask the user. The share sheet (Nearby Share, Phone Link) is already there.
+- Size and date words in the search (`size:>1GB`, `date:thismonth`), for smart folders like "files over 1 GB".
 - B's photo choice: lossless JPEG XL needs libjxl (a C++ library, new dependency), or keep to WebP/AVIF, which we already have.
 - Whether "Make smaller" is free or one of the paid features (docs/design/license.md).
