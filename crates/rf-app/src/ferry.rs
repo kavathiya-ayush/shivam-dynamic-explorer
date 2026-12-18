@@ -828,6 +828,33 @@ pub(crate) fn menu_items(paths: &[PathBuf], cx: &App) -> Vec<Item> {
     v
 }
 
+/// Whether a network this PC is on is one Windows calls Public, asked on a thread of its own once a minute at most (the page
+/// draws often; asking takes a PowerShell start).
+fn public_network() -> bool {
+    use std::sync::Mutex;
+    use std::time::Instant;
+    static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    static ASKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let last = *LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let stale = last.is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(60));
+    if stale && !ASKING.swap(true, Ordering::SeqCst) {
+        std::thread::spawn(|| {
+            let mut cmd = std::process::Command::new("powershell.exe");
+            cmd.args(["-NoProfile", "-NonInteractive", "-Command", "(Get-NetConnectionProfile).NetworkCategory"]);
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt as _;
+                cmd.creation_flags(0x0800_0000);
+            }
+            let out = cmd.output();
+            let public = out.map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.trim() == "Public")).unwrap_or(false);
+            *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), public));
+            ASKING.store(false, Ordering::SeqCst);
+        });
+    }
+    last.is_some_and(|(_, public)| public)
+}
+
 pub(crate) fn open_settings(cx: &mut App) {
     crate::settings_view::open_page(crate::settings_view::Page::Ferry, cx);
     crate::workspace::show_settings(cx);
@@ -865,6 +892,22 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let (nearby, peers, problem) = cx.try_global::<Ferry>().map(|f| (f.nearby.clone(), f.peers.clone(), f.problem.clone())).unwrap_or_default();
     if let Some(problem) = problem {
         v.push(card(p, L::TriangleAlert, t!("Yakındaki cihazlar aranamıyor"), Some(problem.as_str()), div().into_any_element()));
+    }
+    // A Wi-Fi Windows calls Public: the firewall's question when Ferry first listened allowed it on private networks only (its
+    // ready-ticked box), so on this network nothing reaches it, neither the other PC's search nor its files. Found on a user's PC:
+    // two PCs on one Wi-Fi that never saw each other, the network set to Public.
+    if public_network() {
+        v.push(card(
+            p,
+            L::ShieldAlert,
+            t!("Bu ağ Windows'ta Ortak olarak ayarlı"),
+            Some(t!("Windows Güvenlik Duvarı ortak ağlarda Ferry'yi engeller: diğer bilgisayar bu bilgisayarı göremez ve dosya gönderemez. Ağı Özel yapın (her iki bilgisayarda da).")),
+            button("ferry-private", p, t!("Ağı Özel yap…"), |_, _| {
+                std::thread::spawn(|| {
+                    let _ = rf_win::shell::open(std::path::Path::new("ms-settings:network-status"));
+                });
+            }),
+        ));
     }
     v.push(card(
         p,

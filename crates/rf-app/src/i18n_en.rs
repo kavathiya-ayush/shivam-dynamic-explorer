@@ -3441,6 +3441,10 @@ pub const EN: &[(&str, &str)] = &[
     ("ZIP yöntemi", "ZIP method"),
     ("Deflate (her yerde açılır)", "Deflate (opens everywhere)"),
     ("Zstandard (çok daha hızlı; Dosya Gezgini açamaz)", "Zstandard (much faster; File Explorer can't open it)"),
+    // Ferry on a network Windows calls Public (ferry::public_network)
+    ("Bu ağ Windows'ta Ortak olarak ayarlı", "Windows has this network set to Public"),
+    ("Windows Güvenlik Duvarı ortak ağlarda Ferry'yi engeller: diğer bilgisayar bu bilgisayarı göremez ve dosya gönderemez. Ağı Özel yapın (her iki bilgisayarda da).", "Windows Firewall blocks Ferry on public networks: the other PC can't see this PC or send it files. Set the network to Private (on both PCs)."),
+    ("Ağı Özel yap…", "Make the network private…"),
     // The profile button in the title bar (Workspace::profile_menu)
     ("Profil ve lisans", "Profile and license"),
     ("Lisans ayarları…", "License settings…"),
