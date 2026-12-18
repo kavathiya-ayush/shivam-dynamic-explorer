@@ -268,7 +268,7 @@ fn render(p: &Palette, _cx: &mut App) -> AnyElement {
                         .gap_1p5()
                         .pb_1()
                         .child(small_button("profile-change", p, L::Image, t!("Fotoğraf"), false, pick_photo))
-                        .when(has_photo, |d| d.child(small_button("profile-remove", p, L::Trash2, t!("Kaldır"), false, remove_photo))),
+                        .when(has_photo, |d| d.child(small_button("profile-remove", p, L::Trash, t!("Kaldır"), false, remove_photo))),
                 ),
         )
         .child(
