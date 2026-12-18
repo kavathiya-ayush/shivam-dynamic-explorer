@@ -174,22 +174,12 @@ fn speedup(r: &Results, test: OpenTest, other: AppKind) -> Option<(f64, f64)> {
 // ---------------------------------------------------------------- running
 
 fn start(cx: &mut App) {
-    start_with(cx, false)
-}
-
-/// "Compare with Windows Explorer": the same test with DS Explorer and Windows' File Explorer alone, for the plain comparison card
-/// ([`explorer_card`]). Settings' About page has a button for it too.
-pub(crate) fn compare_with_explorer(cx: &mut App) {
-    start_with(cx, true)
-}
-
-fn start_with(cx: &mut App, only_explorer: bool) {
     let st = state(cx);
     if st.running.is_some() {
         return;
     }
     let mut apps = vec![crate::bench::dsexplorer_app(), crate::bench::dsexplorer_warm_app()];
-    apps.extend(st.detected.iter().filter(|a| if only_explorer { a.kind == AppKind::Explorer } else { !st.off.contains(&a.kind) }).cloned());
+    apps.extend(st.detected.iter().filter(|a| !st.off.contains(&a.kind)).cloned());
     let plan = crate::bench::Plan { apps, open: OpenTest::ALL.to_vec(), copy: true, engines: true };
     let shared = Arc::new(Mutex::new(Shared::default()));
     let cancel = Arc::new(AtomicBool::new(false));
@@ -852,13 +842,10 @@ fn plain_label(t: OpenTest) -> &'static str {
 /// 2026-12-18: "display it very correctly, cleanly and simply, so that everyone understands"). One sentence on top, then for each
 /// test the two times as two bars, shorter is faster, and "N× faster" (or, honestly, "N× slower") beside it. The full table with
 /// every app stays below for those who want it.
-fn explorer_card(p: &Palette, r: Option<&Results>, running: bool) -> AnyElement {
+fn explorer_card(p: &Palette, r: Option<&Results>, running: bool) -> Option<AnyElement> {
     let explorer = app_label(AppKind::Explorer);
     let rows: Vec<(OpenTest, f64, f64)> =
         r.map(|r| OpenTest::ALL.iter().filter_map(|&t| speedup(r, t, AppKind::Explorer).map(|(ours, theirs)| (t, ours, theirs))).collect()).unwrap_or_default();
-    let button = crate::settings_view::button("bench-vs-explorer", p, if rows.is_empty() { t!("Windows Gezgini ile karşılaştır") } else { t!("Yeniden karşılaştır") }, |_, cx| {
-        compare_with_explorer(cx)
-    });
     let mut card = v_flex().p_4().gap_4().child(
         h_flex()
             .gap_3()
@@ -881,10 +868,11 @@ fn explorer_card(p: &Palette, r: Option<&Results>, running: bool) -> AnyElement 
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("DS Explorer {} {explorer}", t!("ve"))))
                     .child(div().text_xs().text_color(p.text_secondary).child(t!("İkisi de bu bilgisayarda aynı klasörleri açar; hangisinin daha hızlı olduğunu görürsünüz."))),
             )
-            .when(!running, |d| d.child(button)),
+            ,
     );
+    let _ = running;
     if rows.is_empty() {
-        return shell(p).child(card).into_any_element();
+        return None;
     }
     // the headline: how many times faster on average (the geometric mean of the tests, so one huge folder does not decide it alone)
     let avg = (rows.iter().map(|(_, ours, theirs)| (theirs / ours.max(1.0)).ln()).sum::<f64>() / rows.len() as f64).exp();
@@ -953,14 +941,14 @@ fn explorer_card(p: &Palette, r: Option<&Results>, running: bool) -> AnyElement 
     card = card.child(div().text_xs().text_color(p.text_tertiary).child(t!(
         "Kısa çubuk daha hızlıdır. Her uygulama her klasörü 3 kez açar, ortadaki süre sayılır. Sonuç bilgisayara ve diske göre değişir."
     )));
-    shell(p).child(card).into_any_element()
+    Some(shell(p).child(card).into_any_element())
 }
 
 pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     let st = state(cx);
     let running = st.running.is_some();
     let mut out = Vec::new();
-    out.push(explorer_card(p, st.results.as_ref(), running));
+    out.extend(explorer_card(p, st.results.as_ref(), running));
 
     // intro: what it does, on which machine, with which apps
     let machine = st.machine.as_ref().map(machine_line).unwrap_or_default();

@@ -6500,26 +6500,112 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     v
 }
 
+/// Whether the About page shows the side-by-side comparison with Windows' File Explorer.
+static SHOW_COMPARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// DS Explorer beside Windows' File Explorer, a row for each difference, in words anyone understands: what it is, and a tick or a
+/// cross with a word for each. Only what both really do today (Windows 11's own tabs and terminal entry are not counted as ours),
+/// and the speed only as measured on this PC by the speed test, never a number from elsewhere.
+fn compare_card(p: &Palette) -> AnyElement {
+    let green = hsla(0.4, 0.62, 0.38, 1.);
+    // (what, Windows Explorer has it, its word, DS Explorer's word)
+    let rows: [(&str, bool, &str, &str); 7] = [
+        (t!("Klasör boyutları listede"), false, t!("Yok, yalnızca dosyalar"), t!("Her klasörün boyutu görünür")),
+        (t!("Hızlı önizleme (DirectLook)"), false, t!("Yalnızca önizleme bölmesi"), t!("Resim, video, PDF, kod tam boyutta")),
+        (t!("Telefona gönder (QR kodu)"), false, t!("Yok"), t!("Kamerayla okut, telefona insin")),
+        (t!("Başka bilgisayara gönder (Ferry)"), true, t!("Yakın paylaşım, yavaş"), t!("Ağ üzerinden, tam hızda")),
+        (t!("Dosyalara renkli etiket"), false, t!("Yok"), t!("Var, her dosya türünde")),
+        (t!("Kopyalamada canlı hız ve kalan süre"), true, t!("Basit"), t!("Grafik, hız, kalan süre")),
+        (t!("Flash belleğe kopyalama"), true, t!("Herkes için aynı ayar"), t!("Diskin türüne göre ayarlı")),
+    ];
+    let mark = |yes: bool| {
+        div()
+            .size(px(18.))
+            .flex_shrink_0()
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(if yes { green.opacity(0.14) } else { p.danger.opacity(0.12) })
+            .child(Icon::new(if yes { L::Check } else { L::X }).size(px(11.)).text_color(if yes { green } else { p.danger }))
+    };
+    let cell = |yes: bool, word: &str| h_flex().w(px(210.)).flex_shrink_0().gap_2().items_center().child(mark(yes)).child(div().text_xs().text_color(p.text_secondary).child(word.to_string()));
+    let head = h_flex()
+        .px_4()
+        .py_2()
+        .gap_3()
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(p.text_secondary)
+        .child(div().flex_1())
+        .child(div().w(px(210.)).child(t!("Windows Gezgini")))
+        .child(div().w(px(210.)).text_color(p.accent).child("DS Explorer"));
+    let mut table = v_flex().child(head);
+    for (i, (what, theirs, their_word, our_word)) in rows.into_iter().enumerate() {
+        table = table.child(
+            h_flex()
+                .px_4()
+                .py_2p5()
+                .gap_3()
+                .items_center()
+                .border_t_1()
+                .border_color(p.divider)
+                .when(i % 2 == 1, |d| d.bg(p.hover))
+                .child(div().flex_1().min_w_0().text_sm().child(what.to_string()))
+                .child(cell(theirs, their_word))
+                .child(cell(true, our_word)),
+        );
+    }
+    // speed: only a real measurement of this PC
+    let speed = crate::bench::last_results().and_then(|r| crate::bench_view::explorer_speedup(&r));
+    let speed_line = match speed {
+        Some(x) if x >= 1.05 => t!("Bu bilgisayarda ölçüldü: DS Explorer klasörleri ortalama {x} daha hızlı açıyor.").replace("{x}", &format!("{x:.1}×")),
+        Some(_) => t!("Bu bilgisayarda ölçüldü: ikisi klasörleri aşağı yukarı aynı hızda açıyor.").to_string(),
+        None => t!("Hız bu bilgisayarda henüz ölçülmedi. Ayarlar › Hız testi ölçer (birkaç dakika pencereler açılıp kapanır).").to_string(),
+    };
+    shell(p)
+        .child(table)
+        .child(
+            h_flex()
+                .px_4()
+                .py_3()
+                .gap_2()
+                .items_center()
+                .border_t_1()
+                .border_color(p.divider)
+                .child(Icon::new(L::Gauge).size(px(14.)).text_color(p.accent))
+                .child(div().text_sm().child(speed_line)),
+        )
+        .into_any_element()
+}
+
 /// Settings › About: the license (docs/design/license.md): what this PC has, and buying, a key, or giving the PC's place back.
 /// While licenses are not in force ([`crate::license::LIVE`]) only a line that says so.
 fn license_section(p: &Palette) -> Vec<AnyElement> {
     use crate::license;
-    // (here, where people look for what the app is: one click to see it against Windows' own File Explorer, on their own PC)
+    // (here, where people look for what the app is: one click to see it beside Windows' own File Explorer. It runs nothing: the
+    // first version ran the speed test, which opens and closes Explorer windows for minutes, and the owner, 2026-12-18, wanted the
+    // differences shown plainly instead)
+    let open = SHOW_COMPARE.load(std::sync::atomic::Ordering::Relaxed);
     let mut v = vec![
         section(p, t!("Hız")),
         card(
             p,
             L::Gauge,
             t!("Windows Gezgini ile karşılaştır"),
-            Some(t!("DS Explorer ile Windows Gezgini bu bilgisayarda aynı klasörleri açar; sonucu sade bir karşılaştırma olarak görürsünüz. Birkaç dakika sürer.")),
-            button("about-vs-explorer", p, t!("Karşılaştır"), |_, cx| {
-                open_page(Page::Speed, cx);
-                crate::bench_view::compare_with_explorer(cx);
+            Some(t!("DS Explorer ile Windows Gezgini arasındaki farklar, yan yana.")),
+            button("about-vs-explorer", p, if open { t!("Gizle") } else { t!("Göster") }, |_, cx| {
+                SHOW_COMPARE.fetch_xor(true, std::sync::atomic::Ordering::Relaxed);
                 cx.refresh_windows();
             }),
         ),
-        section(p, t!("Lisans")),
     ];
+    if open {
+        v.push(compare_card(p));
+    }
+    v.extend([
+        section(p, t!("Lisans")),
+    ]);
     if !license::LIVE {
         v.push(card(p, L::BadgeCheck, t!("DS Explorer şimdilik ücretsiz"), Some(t!("Lisanslar yakında geliyor. O zamana kadar her özellik herkese açık.")), div().into_any_element()));
         return v;
