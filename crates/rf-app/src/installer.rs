@@ -613,14 +613,28 @@ pub fn spawn_checks(cx: &mut gpui_kit::App, changed: impl Fn(&mut gpui_kit::App)
             // leaves the process in the tray, and it starts with Windows, so only Check for updates and its Restart button ever
             // applied one (the user, 2026-12-18: "auto update is on and I still have to click Check for updates"). With nothing on
             // the screen and nothing running, it is applied now and the new version starts in the background as this one was.
-            if matches!(state(), State::Ready(_)) {
-                let idle = cx.update(|cx| {
-                    !crate::workspace::any_main_window(cx) && !crate::shell::desktop::window_open(cx) && crate::status_center::running_count(cx) == 0
+            // A downloaded update is offered, not left waiting: it waited silently for every window to close, and a file manager's
+            // window is rarely closed (the owner, 2026-12-18: "auto update is on but it still does not update"). A window open: a
+            // question in it. None: a Windows notification. Never while a copy, archive or other operation runs (a restart would
+            // stop it), and "Later" is not asked again for some hours.
+            if let State::Ready(version) = state() {
+                let (window, busy) = cx.update(|cx| {
+                    let window = crate::workspace::main_windows(cx).into_iter().next();
+                    (window, crate::status_center::running_count(cx) > 0)
                 });
-                if idle {
-                    cx.background_executor().spawn(async { apply_in_background() }).await;
+                if !busy && offer_due(&version) {
+                    match window {
+                        Some(w) => cx.update(|cx| offer_in_window(&version, w, cx)),
+                        None if !cx.update(|cx| crate::shell::desktop::window_open(cx)) => {
+                            if !offer_by_notification(&version) {
+                                // (no notification can be shown: as before, applied with nothing on the screen)
+                                cx.background_executor().spawn(async { apply_in_background() }).await;
+                            }
+                        }
+                        None => {}
+                    }
                 }
-                // a window is open: looked at again soon, not in two hours
+                // looked at again soon, not in two hours
                 wait = Duration::from_secs(10 * 60);
             }
         }
@@ -695,6 +709,63 @@ fn apply_in_background() {
             std::process::exit(0)
         }
         Err(e) => log::warn!("update: could not apply in the background: {e}"),
+    }
+}
+
+/// The version last offered, and when: "Later" waits [`OFFER_AGAIN`] before the same version is offered again.
+static OFFERED: Mutex<Option<(String, std::time::Instant)>> = Mutex::new(None);
+const OFFER_AGAIN: Duration = Duration::from_secs(4 * 3600);
+
+/// Whether `version` is to be offered now; when it is, it counts as offered from now on.
+fn offer_due(version: &str) -> bool {
+    let mut o = OFFERED.lock().unwrap_or_else(|e| e.into_inner());
+    if o.as_ref().is_some_and(|(v, at)| v == version && at.elapsed() < OFFER_AGAIN) {
+        return false;
+    }
+    *o = Some((version.to_string(), std::time::Instant::now()));
+    true
+}
+
+/// "A new version is ready": Update now restarts into it, Later asks again in a few hours.
+fn offer_in_window(version: &str, w: gpui_kit::AnyWindowHandle, cx: &mut gpui_kit::App) {
+    use crate::prompt::{Button, Kind};
+    let message = crate::t!("DS Explorer {v} indirildi ve kurulmaya hazır. Şimdi güncellemek pencereyi birkaç saniyeliğine kapatıp yeni sürümle yeniden açar.")
+        .replace("{v}", version);
+    let buttons = vec![
+        Button::new(crate::t!("Şimdi güncelle"), Kind::Primary, |_, _, _| {
+            restart_to_update();
+            Ok(())
+        }),
+        Button::new(crate::t!("Sonra"), Kind::Normal, |_, _, _| Ok(())),
+    ];
+    let _ = w.update(cx, |_, window, cx| crate::prompt::show(crate::t!("Yeni güncelleme var"), Some(message), None, buttons, window, cx));
+}
+
+/// The same offer as a Windows notification, when no window is open. False when none can be shown (the portable copy has no Start
+/// menu shortcut, or the user turned our notifications off).
+fn offer_by_notification(version: &str) -> bool {
+    if !crate::ferry::toasts_usable() {
+        return false;
+    }
+    let title = crate::t!("DS Explorer güncellemesi hazır");
+    let line = crate::t!("{v} sürümü indirildi. Şimdi güncellemek için tıklayın.").replace("{v}", version);
+    let buttons = [
+        rf_win::toast_post::Button { label: crate::t!("Şimdi güncelle").to_string(), argument: "update:now".into() },
+        rf_win::toast_post::Button { label: crate::t!("Sonra").to_string(), argument: "update:later".into() },
+    ];
+    let lines = [line.as_str()];
+    let toast = rf_win::toast_post::Toast { tag: "update", title, lines: &lines, launch: "update:now", buttons: &buttons, stays: true };
+    // (the answer comes on a thread of Windows'; applying ends this process, so it is done right there)
+    match rf_win::toast_post::show(APP_ID, &toast, |arg| {
+        if arg == "update:now" {
+            std::thread::spawn(apply_in_background);
+        }
+    }) {
+        Ok(()) => true,
+        Err(e) => {
+            log::info!("update: no notification ({e})");
+            false
+        }
     }
 }
 

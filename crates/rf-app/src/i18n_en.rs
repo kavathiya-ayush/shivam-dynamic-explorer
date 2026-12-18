@@ -3447,6 +3447,11 @@ pub const EN: &[(&str, &str)] = &[
     ("Ağı Özel yap…", "Make the network private…"),
     // The profile button in the title bar (Workspace::profile_menu)
     ("Profil ve lisans", "Profile and license"),
+    ("DS Explorer {v} indirildi ve kurulmaya hazır. Şimdi güncellemek pencereyi birkaç saniyeliğine kapatıp yeni sürümle yeniden açar.", "DS Explorer {v} has been downloaded and is ready to install. Updating now closes the window for a few seconds and reopens it in the new version."),
+    ("Şimdi güncelle", "Update now"),
+    ("Yeni güncelleme var", "New update available"),
+    ("DS Explorer güncellemesi hazır", "DS Explorer update ready"),
+    ("{v} sürümü indirildi. Şimdi güncellemek için tıklayın.", "Version {v} has been downloaded. Click to update now."),
     ("Profil fotoğrafı seçin", "Choose a profile photo"),
     ("Bu resim kullanılamadı. PNG, JPG, WebP, BMP ya da GIF seçin.", "This picture could not be used. Choose a PNG, JPG, WebP, BMP or GIF."),
     ("Ücretsiz", "Free"),
