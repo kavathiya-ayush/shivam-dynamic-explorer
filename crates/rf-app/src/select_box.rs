@@ -487,6 +487,7 @@ impl Render for SelectView {
             list = list.child(div().h(px(m.row_h)).flex().items_center().justify_center().text_sm().text_color(p.text_secondary).child(t!("Eşleşen öğe yok")));
         }
         let column = liquid::has_tick_column(liquid, self.choices.iter().any(|c| c.selected));
+        let mut rest_row = None;
         if self.has_capsule() {
             // One capsule for the highlight (the first child: behind the rows, and before them for the scroll handle's indices). It
             // glides to the row the pointer or the keyboard is on over about 120 ms; a frame is asked for only while it moves.
@@ -495,10 +496,17 @@ impl Render for SelectView {
             let y = self.glide.aim(top, now, animate);
             if self.glide.running(now, animate) {
                 window.request_animation_frame();
+                list = list.child(liquid::highlight_capsule(y, &m, p.dark));
+            } else {
+                // At rest the row draws the highlight itself, centred on its text: the sum of the rows' heights runs ahead of the rows
+                // Windows draws on whole pixels at 125 % (as in the menus, fluent_menu's render_level). An empty first child keeps the
+                // scroll handle's indices as they are.
+                list = list.child(div().absolute());
+                rest_row = Some(self.hl);
             }
-            list = list.child(liquid::highlight_capsule(y, &m, p.dark));
         }
         for (pos, &ix) in self.shown.iter().enumerate() {
+            let rest_capsule = (rest_row == Some(pos)).then(|| liquid::highlight_capsule(liquid::highlight_top(0., &m), &m, p.dark));
             let c = &self.choices[ix];
             let disabled = c.disabled;
             let row = h_flex()
@@ -528,6 +536,8 @@ impl Render for SelectView {
             list = list.child(if liquid {
                 // the tick at the leading edge, the others make room for it; no fill of its own: the capsule behind is the highlight
                 row.px_3()
+                    .relative()
+                    .children(rest_capsule)
                     .children(liquid::tick_cell(liquid::tick_slot(column, c.selected), if disabled { p.text_tertiary } else { p.text }))
                     .child(label)
             } else {

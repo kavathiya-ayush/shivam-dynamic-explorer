@@ -1569,9 +1569,12 @@ impl MenuView {
     }
 
     /// `column`: the level reserves the leading tick column (liquid look, some row ticked).
-    fn render_row(&self, level: usize, ix: usize, item: &Item, column: bool, side_col: bool, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    /// `rest_row`: the row whose highlight is at rest, drawn inside the row itself (see `render_level`).
+    fn render_row(&self, level: usize, ix: usize, item: &Item, column: bool, side_col: bool, rest_row: Option<usize>, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let highlighted = self.hl == Some((level, ix)) || self.open.get(level) == Some(&ix);
         let m = liquid::metrics(self.liquid);
+        // (the highlight at rest, centred in this row: first child, so it is behind the row's icon and text)
+        let rest_capsule = (rest_row == Some(ix)).then(|| liquid::highlight_capsule(liquid::highlight_top(0., &m), &m, p.dark));
         match item {
             // (no row shrinks: in a level that scrolls, the list squeezed its rows to fit instead, and a submenu then opened beside
             // where its row would have been; issue 175)
@@ -1619,6 +1622,8 @@ impl MenuView {
                     .id(("mr", level * 1000 + ix))
                     .h(px(m.row_h))
                     .flex_shrink_0()
+                    .relative()
+                    .children(rest_capsule)
                     // (the liquid highlight is the capsule behind the rows, not a fill of the row)
                     .when(!self.liquid, |d| d.rounded(px(4.)).when(highlighted && enabled, |d| d.bg(p.hover)).when(enabled, |d| d.active(|s| s.bg(p.pressed))))
                     .on_hover(cx.listener(move |m, on: &bool, _, cx| {
@@ -1682,6 +1687,8 @@ impl MenuView {
                 .id(("mr", level * 1000 + ix))
                 .h(px(m.row_h))
                 .flex_shrink_0()
+                .relative()
+                .children(rest_capsule)
                 .when(!self.liquid, |d| d.rounded(px(4.)).when(highlighted, |d| d.bg(p.hover)))
                 .on_hover(cx.listener(move |m, on: &bool, _, cx| {
                     if *on {
@@ -1996,14 +2003,22 @@ impl MenuView {
         let column = liquid::has_tick_column(self.liquid, items.iter().any(|i| matches!(i, Item::Action { checked: true, .. })));
         // the leading side column: when some row of this level has a side button
         let side_col = items.iter().any(|i| matches!(i, Item::Action { side: Some(_), enabled: true, .. }));
+        // The highlight is one capsule gliding from row to row, but only while it glides. At rest the row draws it itself, centred on
+        // its own text: the capsule's place is the sum of the rows' heights, and on a scaled screen (125 %) Windows draws every row on
+        // whole pixels, so the sum ran ahead of the rows by a fraction of a pixel per row, about 7 px by the menu's last rows, under
+        // the text instead of around it (the owner's screenshot, 2026-12-18).
+        let mut rest_row = None;
         if self.liquid {
-            // one capsule behind the rows (the list's first child), gliding from row to row
             if let Some(top) = self.capsule_top(lv, items, &m) {
-                list = list.child(liquid::highlight_capsule(top, &m, p.dark));
+                if self.glide_busy(lv) {
+                    list = list.child(liquid::highlight_capsule(top, &m, p.dark));
+                } else if let Capsule::Row(ix) = self.capsule_row(lv, items) {
+                    rest_row = Some(ix);
+                }
             }
         }
         for (ix, item) in items.iter().enumerate() {
-            list = list.child(self.render_row(lv, ix, item, column, side_col, p, cx));
+            list = list.child(self.render_row(lv, ix, item, column, side_col, rest_row, p, cx));
         }
         // a level taller than the screen scrolls, and shows that it does (issue 175: "the context menu often gets cut off")
         let body: AnyElement = if scroll {
