@@ -230,6 +230,104 @@ fn bar(p: &Palette, frac: Option<f32>, color: Hsla, w: Option<f32>) -> Div {
         .child(div().h_full().rounded_full().bg(color).w(relative(f)))
 }
 
+/// The thick bar of a running card, alive while it runs (the owner, 2026-12-18: "something that if it takes long, they enjoy the
+/// interface and are not bored waiting"): its fill a gradient of the accent, a soft light sweeping over the fill again and again, and
+/// for a total not known yet a segment gliding along the track instead of a short bar that stands still. Still when paused or with
+/// animations off.
+fn live_bar(p: &Palette, id: usize, frac: Option<f32>, accent: Hsla, animate: bool) -> AnyElement {
+    let white = |a: f32| hsla(0., 0., 1., a);
+    let fill_bg = linear_gradient(90., linear_color_stop(accent.opacity(0.7), 0.), linear_color_stop(accent, 1.));
+    // a band of light: two halves, clear to bright and bright to clear (a gradient takes two stops)
+    let band = |w: f32| {
+        h_flex()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .w(relative(w))
+            .child(div().h_full().flex_1().bg(linear_gradient(90., linear_color_stop(white(0.), 0.), linear_color_stop(white(0.45), 1.))))
+            .child(div().h_full().flex_1().bg(linear_gradient(90., linear_color_stop(white(0.45), 0.), linear_color_stop(white(0.), 1.))))
+    };
+    let track = div().relative().w_full().h(px(8.)).rounded_full().bg(p.pressed).overflow_hidden();
+    match frac {
+        Some(f) => {
+            let fill = div().relative().h_full().rounded_full().w(relative(f.max(0.02))).bg(fill_bg).overflow_hidden();
+            let fill = if animate {
+                fill.child(band(0.45).with_animation(("bar-shine", id), Animation::new(Duration::from_millis(1600)).repeat(), |el, t| {
+                    el.left(relative(-0.45 + 1.45 * t))
+                }))
+                .into_any_element()
+            } else {
+                fill.into_any_element()
+            };
+            track.child(fill).into_any_element()
+        }
+        None if animate => track
+            .child(
+                div().absolute().top_0().bottom_0().w(relative(0.3)).rounded_full().bg(fill_bg).with_animation(
+                    ("bar-glide", id),
+                    Animation::new(Duration::from_millis(1400)).repeat().with_easing(ease_in_out),
+                    |el, t| el.left(relative(-0.3 + 1.3 * t)),
+                ),
+            )
+            .into_any_element(),
+        None => track.child(div().h_full().w(relative(0.15)).rounded_full().bg(fill_bg)).into_any_element(),
+    }
+}
+
+/// Files flying from the source to where they go: a folder at the left, the destination at the right (the bin for a delete, an
+/// archive for a compress), and small files leaving one after another on an arc between them, while the operation runs. Boxes and
+/// icons only, as the rest of this file (no paths drawn).
+fn flight(p: &Palette, id: usize, kind: L, accent: Hsla, animate: bool) -> AnyElement {
+    const H: f32 = 48.;
+    let dest = match kind {
+        L::Trash => L::Trash,
+        L::FileArchive => L::FileArchive,
+        _ => L::Folder,
+    };
+    let end = |icon: L| {
+        div()
+            .absolute()
+            .top(px(6.))
+            .size(px(36.))
+            .rounded(theme::RADIUS)
+            .bg(accent.opacity(0.13))
+            .border_1()
+            .border_color(accent.opacity(0.25))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(Icon::new(icon).size(px(18.)).text_color(accent))
+    };
+    let mut scene = div()
+        .relative()
+        .w_full()
+        .h(px(H))
+        // the way between them, a faint line
+        .child(div().absolute().left(px(44.)).right(px(44.)).top(px(H / 2. - 1.)).h(px(2.)).rounded_full().bg(accent.opacity(0.12)))
+        .child(end(L::FolderOpen).left_0())
+        .child(end(dest).right_0());
+    let _ = p;
+    if animate {
+        const N: usize = 4;
+        for i in 0..N {
+            scene = scene.child(
+                div().absolute().size(px(16.)).child(Icon::new(L::File).size(px(14.)).text_color(accent)).with_animation(
+                    ("flight", id * 8 + i),
+                    Animation::new(Duration::from_millis(1800)).repeat(),
+                    move |el, t| {
+                        let x = (t + i as f32 / N as f32) % 1.;
+                        // up and down again on the way over, fading in as it leaves and out as it lands
+                        let lift = (std::f32::consts::PI * x).sin();
+                        let fade = (x * 6.).min(1.) * ((1. - x) * 6.).min(1.);
+                        el.left(relative(0.1 + 0.74 * x)).top(px(H / 2. - 8. - 16. * lift)).opacity(fade)
+                    },
+                ),
+            );
+        }
+    }
+    scene.into_any_element()
+}
+
 fn icon_button(id: impl Into<ElementId>, p: &Palette, icon: L, tip: &'static str, on_click: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
     div()
         .id(id)
@@ -719,6 +817,26 @@ fn running_card(ops: &Entity<Ops>, p: &Palette, v: &OpView, shell: Stateful<Div>
     };
     // (the icon buttons the folded card uses are not needed here: the words below stand for them)
     let _ = (pause, cancel);
+    let animate = crate::settings::animations() && !v.paused;
+    let badge = div()
+        .size(px(32.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(accent.opacity(0.15))
+        .child(Icon::new(kind).size(px(16.)).text_color(accent));
+    // a slow breath while it works (only then: a repeating animation keeps the window drawing)
+    let badge = if animate {
+        badge
+            .with_animation(("card-breath", id), Animation::new(Duration::from_millis(2400)).repeat().with_easing(ease_in_out), |el, t| {
+                el.opacity(0.65 + 0.35 * (1. - (2. * t - 1.).abs()))
+            })
+            .into_any_element()
+    } else {
+        badge.into_any_element()
+    };
     shell
         .p_4()
         .gap_3()
@@ -726,20 +844,11 @@ fn running_card(ops: &Entity<Ops>, p: &Palette, v: &OpView, shell: Stateful<Div>
             h_flex()
                 .gap_3()
                 .items_center()
-                .child(
-                    div()
-                        .size(px(32.))
-                        .flex_shrink_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .bg(accent.opacity(0.15))
-                        .child(Icon::new(kind).size(px(16.)).text_color(accent)),
-                )
+                .child(badge)
                 .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_sm().font_weight(FontWeight::SEMIBOLD).child(v.title.clone()))
                 .child(fold),
         )
+        .child(flight(p, id, kind, accent, animate))
         .child(
             h_flex()
                 .items_end()
@@ -748,14 +857,7 @@ fn running_card(ops: &Entity<Ops>, p: &Palette, v: &OpView, shell: Stateful<Div>
                 .child(div().flex_1())
                 .child(v_flex().items_end().text_xs().text_color(p.text_secondary).children(side.into_iter().map(|t| div().whitespace_nowrap().child(t)))),
         )
-        .child(
-            div()
-                .w_full()
-                .h(px(6.))
-                .rounded_full()
-                .bg(p.pressed)
-                .child(div().h_full().rounded_full().bg(accent).w(relative(v.frac.map_or(0.15, |f| f.max(0.02))))),
-        )
+        .child(live_bar(p, id, v.frac, accent, animate))
         .children(chart)
         .child(div().text_xs().text_color(p.text_secondary).overflow_hidden().text_ellipsis().whitespace_nowrap().child(detail))
         .child(h_flex().gap_2().items_center().child(div().flex_1()).child(pause_text).child(cancel_text))
