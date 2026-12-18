@@ -848,6 +848,11 @@ impl FolderView {
         }
         if share_row {
             v.push(Item::action(t!("Paylaş"), icon(L::Share2), act(me, |v, w, cx| v.share(w, cx))));
+            // to a phone on the same Wi-Fi, through its camera and browser: no app, no cable (crate::phone_send)
+            if !in_archive && !items.iter().any(|p| rf_win::ftp::is_remote(p)) {
+                let phone_items = items.to_vec();
+                v.push(Item::action(t!("Telefona gönder (QR kodu)…"), icon(L::Send), move |w, cx| crate::phone_send::start(phone_items.clone(), w, cx)));
+            }
         }
         if properties_row {
             v.push(Item::action(t!("Özellikler"), icon(L::Wrench), act(me, |v, _, cx| v.properties(cx))).hint(crate::keymap_editor::menu_keys("Alt+Enter", cx)));
