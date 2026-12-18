@@ -676,11 +676,11 @@ mod tests {
 
     #[test]
     fn turning_the_clock_back_does_not_bring_the_trial_or_a_license_back() {
-        let local = Local { trial_start: T0, seen: T0 + 20 * DAY, ..Default::default() };
+        let local = Local { trial_start: T0, seen: T0 + (TRIAL_DAYS + 6) * DAY, ..Default::default() };
         assert_eq!(status(T0 + DAY, &local, None), Status::ClockBack);
         assert!(!Status::ClockBack.pro());
         // a few hours off is not tampering
-        assert_eq!(status(T0 + 20 * DAY - 3600, &local, None), Status::TrialOver);
+        assert_eq!(status(T0 + (TRIAL_DAYS + 6) * DAY - 3600, &local, None), Status::TrialOver);
         // the server's own time in a lease counts too, even when the local record was deleted
         let lease = verify(GOOD, TEST_KEYS, "dev-a").unwrap();
         assert_eq!(status(T0 - 30 * DAY, &Local::default(), Some(&lease)), Status::ClockBack);
