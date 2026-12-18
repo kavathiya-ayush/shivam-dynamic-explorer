@@ -89,6 +89,7 @@ mod sftp_ask;
 mod shell_view;
 mod select_box;
 mod seasonal;
+mod secure_delete;
 mod settings_nav;
 mod settings_related;
 mod spring_load;

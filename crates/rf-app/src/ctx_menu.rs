@@ -539,6 +539,9 @@ impl FolderView {
             v.push(Item::action(t!("Kullanan programlar"), icon(L::Lock), act(me, move |v, w, cx| v.show_lockers(held.clone(), w, cx))));
             // past the Recycle Bin, as Shift+Delete (issue 458: it was only the shortcut)
             v.push(Item::action(t!("Kalıcı olarak sil"), icon(L::TrashOff), act(me, |v, w, cx| v.delete_selected(true, w, cx))).hint(crate::keymap_editor::menu_keys("Shift+Del", cx)));
+            // written over first, so no recovery program brings them back (crate::secure_delete; it asks, and says what an SSD keeps)
+            let shred_items = items.to_vec();
+            v.push(Item::action(t!("Güvenli sil…"), icon(L::ShieldAlert), move |w, cx| crate::secure_delete::ask(shred_items.clone(), w, cx)));
         }
         if full && mp.create_shortcut && !in_archive {
             let link_items = items.to_vec();

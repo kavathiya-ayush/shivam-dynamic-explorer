@@ -3434,4 +3434,14 @@ pub const EN: &[(&str, &str)] = &[
     ("Yaklaşık {size} kazanılabilir", "About {size} could be saved"),
     ("Küçük kopyalar asılların yanına yapılır, asıllara dokunulmaz. Yer, kopyaları kontrol edip asılları sildiğinizde açılır.", "The small copies are made next to the originals, which are not touched. The space is freed once you have checked the copies and deleted the originals."),
     ("Bu klasörü küçült…", "Make this folder smaller…"),
+    // Secure delete (crate::secure_delete)
+    ("Güvenli sil…", "Secure delete…"),
+    ("Güvenli sil", "Secure delete"),
+    ("Güvenli siliniyor:", "Securely deleting:"),
+    ("{what} · {n} dosya · {size} kalıcı olarak silinecek. Önce üzerlerine rastgele veri yazılır: kurtarma programları onları geri getiremez. Bu geri alınamaz.", "{what} · {n} file(s) · {size} will be deleted for good. They are written over with random data first: recovery programs cannot bring them back. This cannot be undone."),
+    ("Gölge kopyalardaki, yedeklerdeki ve buluttaki eski kopyalara ulaşılamaz.", "Older copies in shadow copies, backups and the cloud are not reached."),
+    ("Bu bir SSD ya da USB bellek: sürücü verinin eski kopyalarını kendi içinde saklayabilir, bu yüzden üzerine yazmak tam güvence vermez. Tam güvence için sürücünün tamamını BitLocker ile şifreleyin.", "This is an SSD or a USB stick: the drive can keep old copies of the data inside itself, so writing over them is no full guarantee. For that, encrypt the whole drive with BitLocker."),
+    ("Bu sürücünün türü anlaşılamadı: bir SSD ya da ağ sürücüsüyse eski veriler sürücüde kalabilir.", "The kind of this drive could not be told: if it is an SSD or a network drive, old data may stay on it."),
+    ("{n} dosya güvenle silindi · {size}", "{n} file(s) securely deleted · {size}"),
+    ("{n} öğe silinemedi. İlki: {name}: {why}", "{n} item(s) could not be deleted. The first: {name}: {why}"),
 ];

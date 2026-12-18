@@ -20,6 +20,7 @@ pub mod recycle_bin;
 pub mod propcols;
 pub mod rename;
 pub mod shelf;
+pub mod shred;
 pub mod sort;
 pub mod sortkeys;
 pub mod dcjpeg;
