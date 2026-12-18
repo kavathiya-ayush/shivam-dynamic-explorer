@@ -3447,6 +3447,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Ağı Özel yap…", "Make the network private…"),
     // The profile button in the title bar (Workspace::profile_menu)
     ("Profil ve lisans", "Profile and license"),
+    ("Bilgisayar kimliği:", "Machine ID:"),
     ("Lisans ayarları…", "License settings…"),
     ("Hesabım (web sitesi)", "My account (website)"),
     // Send to phone (crate::phone_send)

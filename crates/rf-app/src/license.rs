@@ -37,7 +37,8 @@ const KEYS: &[(&str, [u8; 32])] = &[(
 )];
 
 const DAY: i64 = 86_400;
-pub const TRIAL_DAYS: i64 = 14;
+/// Six months from the first start (the user, 2026-12-18).
+pub const TRIAL_DAYS: i64 = 183;
 /// How far the PC's clock may be behind the server's (time zones are not the issue: these are UTC seconds; a PC clock a little off is).
 const CLOCK_SLACK: i64 = DAY;
 /// A lease older than this is renewed at the next start or the next daily check.
@@ -381,6 +382,13 @@ pub fn message() -> Option<String> {
     with_state(|s| s.message.clone())
 }
 
+/// This PC's id as the license server knows it, shortened for people: the first 16 digits of [`device_id`] in groups of four, what
+/// the profile menu shows and support asks for.
+pub fn machine_id() -> String {
+    let id = with_state(|s| s.device.clone());
+    id.chars().take(16).collect::<Vec<_>>().chunks(4).map(|c| c.iter().collect::<String>().to_uppercase()).collect::<Vec<_>>().join("-")
+}
+
 /// The key this PC was activated with, as `DSX-…`.
 pub fn key() -> Option<String> {
     if !LIVE {
@@ -652,14 +660,14 @@ mod tests {
     }
 
     #[test]
-    fn the_trial_lasts_14_days_from_the_first_start() {
+    fn the_trial_lasts_six_months_from_the_first_start() {
         let local = Local { trial_start: T0, seen: T0, ..Default::default() };
-        assert_eq!(status(T0, &local, None), Status::Trial { days_left: 14 });
-        assert_eq!(status(T0 + 13 * DAY + 1, &local, None), Status::Trial { days_left: 1 }, "the last part of a day still counts");
-        assert_eq!(status(T0 + 14 * DAY, &local, None), Status::TrialOver);
+        assert_eq!(status(T0, &local, None), Status::Trial { days_left: TRIAL_DAYS });
+        assert_eq!(status(T0 + (TRIAL_DAYS - 1) * DAY + 1, &local, None), Status::Trial { days_left: 1 }, "the last part of a day still counts");
+        assert_eq!(status(T0 + TRIAL_DAYS * DAY, &local, None), Status::TrialOver);
         assert!(!Status::TrialOver.pro());
         // the very first start, before it is written down
-        assert_eq!(status(T0, &Local::default(), None), Status::Trial { days_left: 14 });
+        assert_eq!(status(T0, &Local::default(), None), Status::Trial { days_left: TRIAL_DAYS });
         // the server's trial lease
         let trial = verify(TRIAL, TEST_KEYS, "dev-a").unwrap();
         assert_eq!(status(T0 + 2 * DAY, &local, Some(&trial)), Status::Trial { days_left: 12 });

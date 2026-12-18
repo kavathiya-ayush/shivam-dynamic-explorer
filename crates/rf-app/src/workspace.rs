@@ -4851,7 +4851,15 @@ impl Workspace {
         };
         let user = std::env::var("USERNAME").unwrap_or_default();
         let pc = std::env::var("COMPUTERNAME").unwrap_or_default();
-        let mut items = vec![Item::action(format!("{user} · {pc}"), MenuIcon::Lucide(L::User), open_license)];
+        let machine = license::machine_id();
+        let mut items = vec![
+            Item::action(format!("{user} · {pc}"), MenuIcon::Lucide(L::User), open_license),
+            // (clicked: copied, for the website's account page or support)
+            Item::action(format!("{} {machine}", t!("Bilgisayar kimliği:")), MenuIcon::Lucide(L::Hash), move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(machine.clone()))
+            })
+            .hint(t!("Kopyala")),
+        ];
         if license::LIVE {
             let (title, desc) = license::describe();
             items.push(Item::action(title, MenuIcon::Lucide(L::BadgeCheck), open_license));
