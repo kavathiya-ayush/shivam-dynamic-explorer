@@ -919,10 +919,11 @@ impl FolderView {
         let in_archive = crate::archive_view::split(dir).is_some() && !dir.is_dir();
         if !in_archive {
             v.push(Item::action(t!("Kısayol yapıştır"), icon(L::ClipboardPaste), act(me, |v, w, cx| v.paste_shortcuts(w, cx))).enabled(rf_win::clipboard::has_files()));
-            // many small files to a USB stick: one package is far faster than file by file (`FolderView::paste_as_package`)
+            // many small files to a USB stick: one package is far faster than file by file (`FolderView::paste_as_package`). Its name
+            // says it is not compressed: the user took its zip, as big as the 6 GB it held, for a broken zip (2026-12-17)
             if !rf_win::ftp::is_remote(dir) {
                 v.push(
-                    Item::action(t!("Tek .zip paketi olarak yapıştır (çok sayıda küçük dosyada daha hızlı)"), icon(L::FileArchive), act(me, |v, w, cx| v.paste_as_package(w, cx)))
+                    Item::action(t!("Tek .zip paketi olarak yapıştır (sıkıştırmadan, hızlı)"), icon(L::FileArchive), act(me, |v, w, cx| v.paste_as_package(w, cx)))
                         .enabled(rf_win::clipboard::has_files()),
                 );
             }
@@ -1923,7 +1924,9 @@ pub(crate) fn compress_menu(items: &[PathBuf]) -> Vec<Item> {
         Item::action(t!("Arşiv oluştur…"), icon(L::Archive), move |w, cx| create_archive_dialog(dlg_items.clone(), w, cx)),
         Item::Separator,
         Item::action(t!("ZIP olarak sıkıştır"), icon(L::FileArchive), move |_, cx| compress(cx, zip_items.clone(), rf_archive::Format::Zip)),
-        Item::action(t!("7z olarak sıkıştır"), icon(L::FileArchive), move |_, cx| compress(cx, z7_items.clone(), rf_archive::Format::SevenZ)),
+        // (said to be the smallest: measured on 2026-12-18, our solid LZMA2 7z made text 97% smaller where a zip made it 93%,
+        // programs 78% where a zip made them 62%; docs/design/compression.md)
+        Item::action(t!("7z olarak sıkıştır (en küçük)"), icon(L::FileArchive), move |_, cx| compress(cx, z7_items.clone(), rf_archive::Format::SevenZ)),
     ]
     .into_iter()
     .chain(crate::archive_view::winrar().is_some().then(|| {

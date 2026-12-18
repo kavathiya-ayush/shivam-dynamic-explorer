@@ -1594,7 +1594,11 @@ fn compress_job(
 fn compress_done_words(dest: &Path, input: u64, output: u64, compressed: bool) -> String {
     let name = dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let sizes = format!("{name} · {} → {}", rf_core::format::size(input), rf_core::format::size(output));
-    if input == 0 || output == 0 || !compressed {
+    if !compressed {
+        // ("Paste as one .zip package" stores on purpose: said, so its size is not taken for a zip that failed)
+        return format!("{sizes} · {}", t!("sıkıştırılmadan saklandı"));
+    }
+    if input == 0 || output == 0 {
         return sizes;
     }
     let saved = 1.0 - output as f64 / input as f64;

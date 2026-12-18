@@ -11,6 +11,7 @@ pub const EN: &[(&str, &str)] = &[
     // a compression's finished card (status_center.rs)
     ("Videolar, fotoğraflar, müzik ve arşivler zaten sıkıştırılmıştır; hiçbir zip onları küçültemez. Bir videoyu küçültmek için Dönüştür ile MP4'e (HEVC) çevirin.", "Videos, photos, music and archives are already compressed; no zip can make them smaller. To make a video smaller, use Convert to turn it into MP4 (HEVC)."),
     ("daha küçük", "smaller"),
+    ("sıkıştırılmadan saklandı", "stored without compression"),
     // DS Explorer's license (license.rs, Settings › About)
     ("Anahtarı yapıştır", "Paste key"),
     ("Bilgisayarları yönet", "Manage PCs"),
@@ -47,7 +48,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Yenilemek için web sitesini açın.", "Open the website to renew it."),
     ("bilgisayar", "PCs"),
     ("Çok fazla deneme yapıldı. Birkaç dakika sonra yeniden deneyin.", "Too many attempts. Try again in a few minutes."),
-    ("Tek .zip paketi olarak yapıştır (çok sayıda küçük dosyada daha hızlı)", "Paste as one .zip package (faster for many small files)"),
+    ("Tek .zip paketi olarak yapıştır (sıkıştırmadan, hızlı)", "Paste as one .zip package (not compressed, fast)"),
     ("Paket", "Package"),
     ("Geri Dönüşüm Kutusu boşaltılıyor…", "Emptying the Recycle Bin…"),
     ("Kalıcı olarak siliniyor…", "Deleting permanently…"),
@@ -231,6 +232,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Klasöre çıkar:", "Extract to folder:"),
     ("ZIP olarak sıkıştır", "Compress to ZIP"),
     ("7z olarak sıkıştır", "Compress to 7z"),
+    ("7z olarak sıkıştır (en küçük)", "Compress to 7z (smallest)"),
     ("Etiketle…", "Tag…"),
     ("USB Sürücü", "USB Drive"),
     ("Ağ Sürücüsü", "Network Drive"),
