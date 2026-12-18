@@ -6503,41 +6503,13 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
 /// Settings › About: the license (docs/design/license.md): what this PC has, and buying, a key, or giving the PC's place back.
 /// While licenses are not in force ([`crate::license::LIVE`]) only a line that says so.
 fn license_section(p: &Palette) -> Vec<AnyElement> {
-    use crate::license::{self, Status};
+    use crate::license;
     let mut v = vec![section(p, t!("Lisans"))];
     if !license::LIVE {
         v.push(card(p, L::BadgeCheck, t!("DS Explorer şimdilik ücretsiz"), Some(t!("Lisanslar yakında geliyor. O zamana kadar her özellik herkese açık.")), div().into_any_element()));
         return v;
     }
-    let date = |ts: i64| {
-        chrono::DateTime::from_timestamp(ts, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()).unwrap_or_default()
-    };
-    let (title, desc): (String, String) = match license::current() {
-        Status::Trial { days_left } => (
-            format!("{} {days_left}", t!("Deneme sürümü, kalan gün:")),
-            t!("Deneme süresince her özellik açık. Süre bitince dosyalarınız ve temel işlemler çalışmaya devam eder; ek özellikler için lisans gerekir.").to_string(),
-        ),
-        Status::TrialOver => (
-            t!("Deneme süresi bitti").to_string(),
-            t!("Gezinme, açma, kopyalama ve diğer temel işlemler çalışmaya devam eder. Hızlı kopyalama, dönüştürücü ve diğer ek özellikler için bir lisans alın.").to_string(),
-        ),
-        Status::Active { plan, seats, until } => (
-            if plan == "team" { format!("{} · {seats} {}", t!("Ekip lisansı"), t!("bilgisayar")) } else { t!("Lisanslı").to_string() },
-            format!("{} {}", t!("Geçerlilik sonu:"), date(until)),
-        ),
-        Status::Expired { until } => (
-            t!("Lisansın süresi doldu").to_string(),
-            format!("{} {}. {}", t!("Bitiş tarihi:"), date(until), t!("Yenilemek için web sitesini açın.")),
-        ),
-        Status::NeedsCheck => (
-            t!("Lisans denetlenmeli").to_string(),
-            t!("DS Explorer 14 gündür lisans sunucusuna ulaşamadı. İnternete bağlanınca lisans kendiliğinden yenilenir.").to_string(),
-        ),
-        Status::ClockBack => (
-            t!("Bilgisayarın saati geri alınmış").to_string(),
-            t!("Windows'un tarih ve saatini düzeltin; lisans bundan sonra yeniden denetlenir.").to_string(),
-        ),
-    };
+    let (title, desc) = license::describe();
     let control = if license::busy() {
         div().text_sm().text_color(p.text_secondary).child(t!("Lisans sunucusuyla konuşuluyor…")).into_any_element()
     } else if license::key().is_some() {

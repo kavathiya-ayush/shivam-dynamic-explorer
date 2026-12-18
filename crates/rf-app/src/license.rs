@@ -332,6 +332,39 @@ pub fn current() -> Status {
     with_state(|s| status(now(), &s.local, s.lease.as_ref()))
 }
 
+/// What the license is, in a heading and a line under it: for Settings' license card and the profile menu in the title bar.
+pub fn describe() -> (String, String) {
+    let date = |ts: i64| {
+        chrono::DateTime::from_timestamp(ts, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()).unwrap_or_default()
+    };
+    match current() {
+        Status::Trial { days_left } => (
+            format!("{} {days_left}", t!("Deneme sürümü, kalan gün:")),
+            t!("Deneme süresince her özellik açık. Süre bitince dosyalarınız ve temel işlemler çalışmaya devam eder; ek özellikler için lisans gerekir.").to_string(),
+        ),
+        Status::TrialOver => (
+            t!("Deneme süresi bitti").to_string(),
+            t!("Gezinme, açma, kopyalama ve diğer temel işlemler çalışmaya devam eder. Hızlı kopyalama, dönüştürücü ve diğer ek özellikler için bir lisans alın.").to_string(),
+        ),
+        Status::Active { plan, seats, until } => (
+            if plan == "team" { format!("{} · {seats} {}", t!("Ekip lisansı"), t!("bilgisayar")) } else { t!("Lisanslı").to_string() },
+            format!("{} {}", t!("Geçerlilik sonu:"), date(until)),
+        ),
+        Status::Expired { until } => (
+            t!("Lisansın süresi doldu").to_string(),
+            format!("{} {}. {}", t!("Bitiş tarihi:"), date(until), t!("Yenilemek için web sitesini açın.")),
+        ),
+        Status::NeedsCheck => (
+            t!("Lisans denetlenmeli").to_string(),
+            t!("DS Explorer 14 gündür lisans sunucusuna ulaşamadı. İnternete bağlanınca lisans kendiliğinden yenilenir.").to_string(),
+        ),
+        Status::ClockBack => (
+            t!("Bilgisayarın saati geri alınmış").to_string(),
+            t!("Windows'un tarih ve saatini düzeltin; lisans bundan sonra yeniden denetlenir.").to_string(),
+        ),
+    }
+}
+
 /// The paid extras are on: the trial, a valid license, or licenses not in force yet ([`LIVE`]).
 pub fn pro() -> bool {
     !LIVE || current().pro()

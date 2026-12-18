@@ -4807,8 +4807,72 @@ impl Workspace {
                     )
                     .children(session_label)
                     .children(tabs)
-                    .children(new_tab),
+                    .children(new_tab)
+                    // the profile: who is signed in to Windows and what the license is, next to the window buttons
+                    .child(div().flex_1().min_w_0())
+                    .child(
+                        div()
+                            .id("profile")
+                            .role(Role::Button)
+                            .aria_label(t!("Profil ve lisans"))
+                            .flex_shrink_0()
+                            .mb(px(2.))
+                            .mr(px(6.))
+                            .size(px(28.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .text_color(p.text_secondary)
+                            .hover(|s| s.bg(p.hover))
+                            .when(!popups_open, |d| d.tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Profil ve lisans")).build(w, cx)))
+                            .child(Icon::new(L::User).size(px(18.)))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(|this, _, window, cx| this.profile_menu(window, cx))),
+                    ),
             )
+    }
+
+    /// The profile button's menu: the Windows user and PC, the license's state, its key (only the last group), and the way to
+    /// the license settings and the account page.
+    fn profile_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::fluent_menu::{Item, Menu, MenuIcon};
+        use crate::license;
+        let open_license = |_: &mut Window, cx: &mut App| {
+            crate::settings_view::open_page(crate::settings_view::Page::About, cx);
+            crate::workspace::show_settings(cx);
+        };
+        let web = |url: &'static str| {
+            move |_: &mut Window, _: &mut App| {
+                std::thread::spawn(move || {
+                    let _ = rf_win::shell::open(std::path::Path::new(url));
+                });
+            }
+        };
+        let user = std::env::var("USERNAME").unwrap_or_default();
+        let pc = std::env::var("COMPUTERNAME").unwrap_or_default();
+        let mut items = vec![Item::action(format!("{user} · {pc}"), MenuIcon::Lucide(L::User), open_license)];
+        if license::LIVE {
+            let (title, desc) = license::describe();
+            items.push(Item::action(title, MenuIcon::Lucide(L::BadgeCheck), open_license));
+            items.push(Item::action(desc, MenuIcon::Lucide(L::CalendarClock), open_license));
+            if let Some(key) = license::key() {
+                // (the last group only, as in Settings: a key on a screen share is not given away)
+                let shown = format!("DSX-•••••-•••••-•••••-•••••-{}", key.rsplit('-').next().unwrap_or(""));
+                items.push(Item::action(shown, MenuIcon::Lucide(L::ShieldCheck), open_license));
+            }
+        } else {
+            items.push(Item::action(t!("DS Explorer şimdilik ücretsiz"), MenuIcon::Lucide(L::BadgeCheck), open_license));
+        }
+        items.push(Item::Separator);
+        items.push(Item::action(t!("Lisans ayarları…"), MenuIcon::Lucide(L::Settings), open_license));
+        items.push(Item::action(t!("Hesabım (web sitesi)"), MenuIcon::Lucide(L::ExternalLink), web(license::ACCOUNT_URL)));
+        if license::LIVE && license::key().is_none() {
+            items.push(Item::action(t!("Lisans al"), MenuIcon::Lucide(L::ExternalLink), web(license::SHOP_URL)));
+        }
+        // under the button, the menu's right edge near the window's
+        let pos = point(px((self.viewport_w - 150. - 300.).max(0.)), theme::titlebar_h());
+        crate::fluent_menu::show_context(Menu { quick: Vec::new(), items }, pos, window, cx);
     }
 
     /// The tabs in a column down the left of the window (issue 1790, "vertical tabs"), as browsers' vertical tabs: a header with

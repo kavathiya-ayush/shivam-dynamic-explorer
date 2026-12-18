@@ -3441,6 +3441,10 @@ pub const EN: &[(&str, &str)] = &[
     ("ZIP yöntemi", "ZIP method"),
     ("Deflate (her yerde açılır)", "Deflate (opens everywhere)"),
     ("Zstandard (çok daha hızlı; Dosya Gezgini açamaz)", "Zstandard (much faster; File Explorer can't open it)"),
+    // The profile button in the title bar (Workspace::profile_menu)
+    ("Profil ve lisans", "Profile and license"),
+    ("Lisans ayarları…", "License settings…"),
+    ("Hesabım (web sitesi)", "My account (website)"),
     // Send to phone (crate::phone_send)
     ("Telefona gönder (QR kodu)…", "Send to phone (QR code)…"),
     ("Telefona gönder", "Send to phone"),
