@@ -609,6 +609,20 @@ pub fn spawn_checks(cx: &mut gpui_kit::App, changed: impl Fn(&mut gpui_kit::App)
             redraw_while_busy(cx).await;
             run.await;
             cx.update(|cx| changed(cx));
+            // A downloaded update waited for a start that never came: with "run in background" (on by default) closing the windows
+            // leaves the process in the tray, and it starts with Windows, so only Check for updates and its Restart button ever
+            // applied one (the user, 2026-12-18: "auto update is on and I still have to click Check for updates"). With nothing on
+            // the screen and nothing running, it is applied now and the new version starts in the background as this one was.
+            if matches!(state(), State::Ready(_)) {
+                let idle = cx.update(|cx| {
+                    !crate::workspace::any_main_window(cx) && !crate::shell::desktop::window_open(cx) && crate::status_center::running_count(cx) == 0
+                });
+                if idle {
+                    cx.background_executor().spawn(async { apply_in_background() }).await;
+                }
+                // a window is open: looked at again soon, not in two hours
+                wait = Duration::from_secs(10 * 60);
+            }
         }
     })
     .detach();
@@ -659,6 +673,28 @@ pub fn restart_to_update() {
             }
             set(State::Failed(e.to_string()));
         }
+    }
+}
+
+/// Applies a downloaded update with no window open: no splash, and the new version starts in the background (`--background`), as
+/// this process was running. Returns only when it could not be applied.
+fn apply_in_background() {
+    if rf_win::package::full_name().is_some() {
+        return;
+    }
+    let Some(um) = manager() else { return };
+    let Some(asset) = um.get_update_pending_restart() else { return };
+    log::info!("update: applying {} in the background (no window open)", asset.Version);
+    // DirectLook and the dock hold the exe open too; the new version's start brings them back
+    rf_win::single_instance::send_to(&crate::look::ipc::app_name(), &crate::look::ipc::Msg::Quit.encode());
+    std::thread::sleep(Duration::from_millis(300));
+    crate::dock::control::stop_for_update();
+    match um.wait_exit_then_apply_updates(&asset, true, true, vec![crate::background::START_ARG.to_string()]) {
+        Ok(()) => {
+            rf_win::handover::GATE.leave_now();
+            std::process::exit(0)
+        }
+        Err(e) => log::warn!("update: could not apply in the background: {e}"),
     }
 }
 

@@ -592,6 +592,11 @@ fn keep_ticking(cx: &mut App, ops: &Entity<Ops>) {
 }
 
 /// Starts a tracked operation. `work` runs on a new thread with COM initialized.
+/// How many operations are running now (none: an update may restart the process).
+pub fn running_count(cx: &App) -> usize {
+    cx.try_global::<OpsGlobal>().map(|g| g.0.read(cx).running()).unwrap_or(0)
+}
+
 pub fn start(
     cx: &mut App,
     title: String,
