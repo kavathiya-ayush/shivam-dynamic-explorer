@@ -25,6 +25,8 @@ const SIDE: u32 = 256;
 
 /// The photo as the window draws it (`None`: initials); loaded once at start, replaced when the user picks another.
 static PHOTO: Mutex<Option<Arc<RenderImage>>> = Mutex::new(None);
+/// The banner's colour, taken from the photo (`None`: no photo, the accent colour).
+static TINT: Mutex<Option<Hsla>> = Mutex::new(None);
 /// A word for the user when the picked file could not be used.
 static PROBLEM: Mutex<Option<String>> = Mutex::new(None);
 
@@ -45,7 +47,44 @@ fn square(bytes: &[u8]) -> Option<(Vec<u8>, Arc<RenderImage>)> {
     Some((png, to_render(sq)))
 }
 
+/// The photo's colour for the banner behind it (the owner, 2026-12-18: the banner was blue whatever the photo): the average of its
+/// pixels, each counted by how colourful it is, so a portrait on a grey wall is not grey; then brought to a lightness and a strength
+/// that white text and the avatar's ring stand out on. Pure: hue, saturation, lightness, each 0..1.
+fn tint_of(img: &image::DynamicImage) -> (f32, f32, f32) {
+    let small = img.thumbnail(32, 32).to_rgb8();
+    let (mut r, mut g, mut b, mut w) = (0f32, 0f32, 0f32, 0f32);
+    for px in small.pixels() {
+        let [pr, pg, pb] = px.0.map(|c| c as f32 / 255.);
+        let (hi, lo) = (pr.max(pg).max(pb), pr.min(pg).min(pb));
+        // colourful pixels count most, grey ones a little (an all-grey picture still gets its own grey-blue)
+        let weight = 0.05 + (hi - lo);
+        r += pr * weight;
+        g += pg * weight;
+        b += pb * weight;
+        w += weight;
+    }
+    let (r, g, b) = if w > 0. { (r / w, g / w, b / w) } else { (0.3, 0.4, 0.6) };
+    let (hi, lo) = (r.max(g).max(b), r.min(g).min(b));
+    let l = (hi + lo) / 2.;
+    let d = hi - lo;
+    let s = if d == 0. { 0. } else { d / (1. - (2. * l - 1.).abs()) };
+    let h = if d == 0. {
+        0.6
+    } else if hi == r {
+        (((g - b) / d).rem_euclid(6.)) / 6.
+    } else if hi == g {
+        ((b - r) / d + 2.) / 6.
+    } else {
+        ((r - g) / d + 4.) / 6.
+    };
+    (h, s.clamp(0.35, 0.75), l.clamp(0.36, 0.52))
+}
+
 fn to_render(img: image::DynamicImage) -> Arc<RenderImage> {
+    let (h, s, l) = tint_of(&img);
+    if let Ok(mut t) = TINT.lock() {
+        *t = Some(hsla(h, s, l, 1.));
+    }
     let mut buf = img.to_rgba8();
     crate::icon_theme::to_bgra(buf.as_mut());
     Arc::new(RenderImage::new(vec![image::Frame::new(buf)]))
@@ -108,6 +147,9 @@ fn pick_photo(cx: &mut App) {
 fn remove_photo(cx: &mut App) {
     if let Ok(mut p) = PHOTO.lock() {
         *p = None;
+    }
+    if let Ok(mut t) = TINT.lock() {
+        *t = None;
     }
     std::thread::spawn(|| {
         if let Some(p) = photo_path() {
@@ -242,10 +284,12 @@ fn render(p: &Palette, ws: WeakEntity<crate::workspace::Workspace>, owner: AnyWi
     let problem = PROBLEM.lock().ok().and_then(|p| p.clone());
 
     // the banner, the avatar over its lower edge
+    // the photo's own colour, or the accent without a photo
+    let tint = TINT.lock().ok().and_then(|t| *t).filter(|_| has_photo).unwrap_or(p.accent);
     let banner = div()
         .h(px(84.))
         .w_full()
-        .bg(linear_gradient(135., linear_color_stop(p.accent, 0.), linear_color_stop(p.accent.opacity(0.25), 1.)));
+        .bg(linear_gradient(135., linear_color_stop(tint, 0.), linear_color_stop(tint.opacity(0.25), 1.)));
     let head = v_flex()
         .px_4()
         .mt(px(-40.))
@@ -379,7 +423,26 @@ fn render(p: &Palette, ws: WeakEntity<crate::workspace::Workspace>, owner: AnyWi
 
 #[cfg(test)]
 mod tests {
-    use super::{initials, square};
+    use super::{initials, square, tint_of};
+
+    #[test]
+    fn the_banner_takes_the_photos_colour() {
+        let solid = |r: u8, g: u8, b: u8| image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(40, 40, image::Rgb([r, g, b])));
+        let (h, s, l) = tint_of(&solid(200, 40, 40));
+        assert!(h < 0.03 || h > 0.97, "red stays red: {h}");
+        assert!((0.35..=0.75).contains(&s) && (0.36..=0.52).contains(&l));
+        let (h, _, _) = tint_of(&solid(40, 160, 60));
+        assert!((0.3..0.4).contains(&h), "green stays green: {h}");
+        // a grey picture with one colourful corner takes the corner's colour
+        let mut mixed = image::RgbImage::from_pixel(40, 40, image::Rgb([128, 128, 128]));
+        for x in 0..10 {
+            for y in 0..10 {
+                mixed.put_pixel(x, y, image::Rgb([30, 60, 220]));
+            }
+        }
+        let (h, _, _) = tint_of(&image::DynamicImage::ImageRgb8(mixed));
+        assert!((0.6..0.7).contains(&h), "blue wins over grey: {h}");
+    }
 
     #[test]
     fn initials_take_the_first_and_last_word() {
