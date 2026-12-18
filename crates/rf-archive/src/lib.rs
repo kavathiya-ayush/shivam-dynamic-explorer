@@ -60,6 +60,7 @@ mod zipwrite;
 
 pub use edit::{EditStats, add, create_dir, delete, is_editable, rename};
 pub use volume::volume_set;
+pub use zipwrite::already_packed;
 pub use winrar::{compress_rar, rar_exe};
 use volume::{open_source, source_len};
 

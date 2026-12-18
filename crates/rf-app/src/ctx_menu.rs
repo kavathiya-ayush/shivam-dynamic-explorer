@@ -718,7 +718,7 @@ impl FolderView {
             let sub_items = compress_menu(items);
             // (a click on the row compresses at once in the format chosen in Settings; hovering shows the other ways)
             v.push(match quick_compress_format(quick) {
-                Some(f) => Item::sub_click(t!("Sıkıştır"), compress_icon, sub_items, move |_, cx| quick_compress(cx, quick_items.clone(), f)),
+                Some(f) => Item::sub_click(t!("Sıkıştır"), compress_icon, sub_items, move |w, cx| quick_compress(w, cx, quick_items.clone(), f)),
                 None => Item::sub(t!("Sıkıştır"), compress_icon, sub_items),
             });
         }
@@ -1920,13 +1920,16 @@ pub(crate) fn compress_menu(items: &[PathBuf]) -> Vec<Item> {
     let zip_items = items.to_vec();
     let z7_items = items.to_vec();
     let dlg_items = items.to_vec();
+    let shrink_items = items.to_vec();
     vec![
         Item::action(t!("Arşiv oluştur…"), icon(L::Archive), move |w, cx| create_archive_dialog(dlg_items.clone(), w, cx)),
         Item::Separator,
-        Item::action(t!("ZIP olarak sıkıştır"), icon(L::FileArchive), move |_, cx| compress(cx, zip_items.clone(), rf_archive::Format::Zip)),
+        // (both through the question before a zip of mostly videos and photos, which no archive makes smaller: the user's 6 GB
+        // zip of 2026-12-17; crate::shrink)
+        Item::action(t!("ZIP olarak sıkıştır"), icon(L::FileArchive), move |w, cx| crate::shrink::zip_checked(zip_items.clone(), rf_archive::Format::Zip, w, cx)),
         // (said to be the smallest: measured on 2026-12-18, our solid LZMA2 7z made text 97% smaller where a zip made it 93%,
         // programs 78% where a zip made them 62%; docs/design/compression.md)
-        Item::action(t!("7z olarak sıkıştır (en küçük)"), icon(L::FileArchive), move |_, cx| compress(cx, z7_items.clone(), rf_archive::Format::SevenZ)),
+        Item::action(t!("7z olarak sıkıştır (en küçük)"), icon(L::FileArchive), move |w, cx| crate::shrink::zip_checked(z7_items.clone(), rf_archive::Format::SevenZ, w, cx)),
     ]
     .into_iter()
     .chain(crate::archive_view::winrar().is_some().then(|| {
@@ -1938,6 +1941,11 @@ pub(crate) fn compress_menu(items: &[PathBuf]) -> Vec<Item> {
             }
         })
     }))
+    .chain([
+        Item::Separator,
+        // (what really makes videos and photos smaller: each made into its own smaller format, the rest packed by 7z)
+        Item::action(t!("Daha küçük yap…"), icon(L::Minimize2), move |w, cx| crate::shrink::start(shrink_items.clone(), w, cx)),
+    ])
     .collect()
 }
 
@@ -1979,8 +1987,9 @@ pub(crate) fn quick_compress_format(q: crate::settings::QuickCompress) -> Option
     }
 }
 
-pub(crate) fn quick_compress(cx: &mut App, items: Vec<PathBuf>, format: Option<rf_archive::Format>) {
+pub(crate) fn quick_compress(window: &mut Window, cx: &mut App, items: Vec<PathBuf>, format: Option<rf_archive::Format>) {
     match format {
+        Some(f @ (rf_archive::Format::Zip | rf_archive::Format::SevenZ)) => crate::shrink::zip_checked(items, f, window, cx),
         Some(f) => compress(cx, items, f),
         None => {
             if let Some((dir, stem)) = archive_stem(&items) {
@@ -1991,7 +2000,7 @@ pub(crate) fn quick_compress(cx: &mut App, items: Vec<PathBuf>, format: Option<r
     }
 }
 
-fn compress(cx: &mut App, items: Vec<PathBuf>, format: rf_archive::Format) {
+pub(crate) fn compress(cx: &mut App, items: Vec<PathBuf>, format: rf_archive::Format) {
     let Some((dir, stem)) = archive_stem(&items) else { return };
     let dest = dir.join(format!("{stem}.{}", format.extension()));
     crate::status_center::compress(cx, items, dest, format);

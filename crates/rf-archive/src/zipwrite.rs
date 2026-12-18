@@ -80,7 +80,9 @@ const ALREADY_PACKED: &[&str] = &[
     "msix", "nupkg", "whl",
 ];
 
-fn already_packed(path: &Path) -> bool {
+/// Whether a file is compressed by its own format already (a video, a photo, music, an archive, an Office file): a zip leaves it about
+/// as big as it is. Also the app's question before a zip of mostly such files.
+pub fn already_packed(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| ALREADY_PACKED.iter().any(|k| k.eq_ignore_ascii_case(e)))
 }
 

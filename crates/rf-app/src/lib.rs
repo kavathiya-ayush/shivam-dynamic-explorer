@@ -98,6 +98,7 @@ mod share;
 mod taskbar_preview;
 mod update_splash;
 mod shelf_view;
+mod shrink;
 mod status_center;
 mod transfer_view;
 mod tags;

@@ -87,7 +87,7 @@ fn item_of(me: &Me, cmd: ItemCmd, paths: &[PathBuf], cx: &App) -> Item {
             let quick_items = paths.to_vec();
             let sub_items = crate::ctx_menu::compress_menu(paths);
             match crate::ctx_menu::quick_compress_format(quick) {
-                Some(f) => Item::sub_click(t!("Sıkıştır"), icon(L::Archive), sub_items, move |_, cx| crate::ctx_menu::quick_compress(cx, quick_items.clone(), f)),
+                Some(f) => Item::sub_click(t!("Sıkıştır"), icon(L::Archive), sub_items, move |w, cx| crate::ctx_menu::quick_compress(w, cx, quick_items.clone(), f)),
                 None => Item::sub(t!("Sıkıştır"), icon(L::Archive), sub_items),
             }
         }
