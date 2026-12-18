@@ -997,20 +997,26 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             .gap_2()
             .children((!everyone).then(|| button("ferry-everyone", p, t!("10 dakika herkese görün"), |_, cx| settings::update(cx, |s| s.ferry_visibility = FerryVisibility::Everyone))))
             .child(button("ferry-refresh", p, t!("Yenile"), |_, cx| {
+                restart_search();
                 if let Some(n) = cx.global::<Ferry>().nearby.clone() {
                     n.refresh();
                 }
+                cx.refresh_windows();
             }))
             .into_any_element(),
     ));
     if peers.is_empty() {
-        v.push(card(
-            p,
-            L::Wifi,
-            t!("Henüz cihaz yok"),
-            Some(t!("Diğer cihazda DS Explorer açık ve Ferry'si açık olmalı. İki cihaz henüz eşleşmediyse en az birinin görünürlüğü Herkes olmalı.")),
-            div().into_any_element(),
-        ));
+        v.push(if searching() {
+            search_card(p)
+        } else {
+            card(
+                p,
+                L::Wifi,
+                t!("Etrafta kimse yok"),
+                Some(t!("Diğer cihazda DS Explorer açık ve Ferry'si açık olmalı. İki cihaz henüz eşleşmediyse en az birinin görünürlüğü Herkes olmalı.")),
+                div().into_any_element(),
+            )
+        });
     }
     for (i, peer) in peers.iter().enumerate() {
         let (measuring, last) = cx.try_global::<Ferry>().map(|f| (f.measuring.contains(&peer.id), f.speeds.get(&peer.id).cloned())).unwrap_or_default();
@@ -1055,6 +1061,58 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         }
     }
     v
+}
+
+/// When the last look for devices began (the page's first sight, or Refresh): for [`SEARCH_FOR`] after it an empty list is "looking",
+/// a radar that pulses, and only then "No one is around". The list said "No devices yet" from the first moment, with nothing to tell
+/// that a search was under way at all (the owner, 2026-12-18).
+static SEARCH: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+const SEARCH_FOR: Duration = Duration::from_secs(8);
+
+fn searching() -> bool {
+    let mut at = SEARCH.lock().unwrap_or_else(|e| e.into_inner());
+    at.get_or_insert_with(std::time::Instant::now).elapsed() < SEARCH_FOR
+}
+
+fn restart_search() {
+    *SEARCH.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+}
+
+/// "Looking for devices": three rings spreading from a dot, over and over (the animation keeps the window drawing, so the card turns
+/// into "No one is around" by itself when the search time is up).
+fn search_card(p: &Palette) -> AnyElement {
+    const BOX: f32 = 56.;
+    let accent = p.accent;
+    let mut radar = div().relative().size(px(BOX)).flex_shrink_0();
+    for i in 0..3usize {
+        radar = radar.child(
+            div().absolute().rounded_full().border_2().border_color(accent).with_animation(
+                ("ferry-radar", i),
+                Animation::new(Duration::from_millis(2100)).repeat(),
+                move |el, t| {
+                    let t = (t + i as f32 / 3.) % 1.;
+                    let d = 10. + (BOX - 10.) * t;
+                    el.size(px(d)).left(px((BOX - d) / 2.)).top(px((BOX - d) / 2.)).opacity((1. - t) * 0.9)
+                },
+            ),
+        );
+    }
+    radar = radar.child(div().absolute().size(px(10.)).left(px((BOX - 10.) / 2.)).top(px((BOX - 10.) / 2.)).rounded_full().bg(accent));
+    crate::settings_view::shell(p)
+        .child(
+            h_flex()
+                .p_3()
+                .gap_4()
+                .items_center()
+                .child(radar)
+                .child(
+                    v_flex()
+                        .gap_0p5()
+                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t!("Yakındaki cihazlar aranıyor…")))
+                        .child(div().text_xs().text_color(p.text_secondary).child(t!("Aynı ağdaki, Ferry'si açık DS Explorer'lar bulunuyor."))),
+                ),
+        )
+        .into_any_element()
 }
 
 /// Settings > Ferry was drawn in `window`. While it is on screen this PC is seen by everyone, the way a Mac is while Finder's AirDrop
