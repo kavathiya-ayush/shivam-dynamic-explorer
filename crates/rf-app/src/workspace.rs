@@ -3716,7 +3716,7 @@ impl Workspace {
         )
     }
 
-    fn navigate(&mut self, loc: Location, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn navigate(&mut self, loc: Location, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(loc, Location::Settings) && let Some(ix) = self.settings_tab_elsewhere(cx) {
             self.activate(ix, window, cx);
             return;
@@ -4831,7 +4831,7 @@ impl Workspace {
                             .on_click(cx.listener(|this, _, window, cx| {
                                 // under the button, the flyout's right edge just left of the window buttons
                                 let pos = point(px((this.viewport_w - 140. - 400.).max(0.)), theme::titlebar_h());
-                                crate::profile::toggle(pos, window, cx)
+                                crate::profile::toggle(pos, cx.entity().downgrade(), window, cx)
                             })),
                     ),
             )

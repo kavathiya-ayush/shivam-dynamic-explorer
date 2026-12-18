@@ -152,8 +152,10 @@ pub fn avatar(p: &Palette, size: f32) -> AnyElement {
     }
 }
 
-pub fn toggle(pos: Point<Pixels>, window: &mut Window, cx: &mut App) {
-    let body: crate::flyout::Body = Rc::new(|p, _window, cx| render(p, cx));
+/// `ws`: the window the card was opened from, where License settings opens Settings (as a tab, not a window of its own).
+pub fn toggle(pos: Point<Pixels>, ws: WeakEntity<crate::workspace::Workspace>, window: &mut Window, cx: &mut App) {
+    let owner = window.window_handle();
+    let body: crate::flyout::Body = Rc::new(move |p, _window, cx| render(p, ws.clone(), owner, cx));
     let explorer_style = cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
     crate::flyout::toggle("profile", pos, WIDTH, body, explorer_style, window, cx);
 }
@@ -232,7 +234,7 @@ fn license_state(p: &Palette) -> (String, Hsla, String, Option<f32>) {
     }
 }
 
-fn render(p: &Palette, _cx: &mut App) -> AnyElement {
+fn render(p: &Palette, ws: WeakEntity<crate::workspace::Workspace>, owner: AnyWindowHandle, _cx: &mut App) -> AnyElement {
     let name = user_name();
     let pc = std::env::var("COMPUTERNAME").unwrap_or_default();
     let (pill, pill_color, line, progress) = license_state(p);
@@ -339,15 +341,28 @@ fn render(p: &Palette, _cx: &mut App) -> AnyElement {
                 cx.refresh_windows();
             }));
     }
-    actions = actions
-        .child(small_button("profile-account", p, L::ExternalLink, t!("Hesabım"), !(license::LIVE && license::key().is_none()), |_| {
-            open_url(license::ACCOUNT_URL)
-        }))
-        .child(small_button("profile-settings", p, L::Settings, t!("Lisans ayarları"), false, |cx| {
+    // (no "My account": the website's account page is not made yet, the link showed a 404 page)
+    actions = actions.child(small_button("profile-settings", p, L::Settings, t!("Lisans ayarları"), !(license::LIVE && license::key().is_none()), move |cx| {
+        // The card is closed after this click is handled, never inside it: a window removed while it handles its own event stayed
+        // on the screen, frozen and over every other program, as the flyouts are popups (the owner, 2026-12-18). Settings then opens
+        // in the window the card came from, as a tab, not as a window of its own.
+        let ws = ws.clone();
+        cx.defer(move |cx| {
             crate::flyout::close(cx);
             crate::settings_view::open_page(crate::settings_view::Page::About, cx);
-            crate::workspace::show_settings(cx);
-        }));
+            let shown = ws.upgrade().is_some_and(|ws| {
+                owner
+                    .update(cx, |_, window, cx| {
+                        ws.update(cx, |w, cx| w.navigate(rf_core::Location::Settings, window, cx));
+                        window.activate_window();
+                    })
+                    .is_ok()
+            });
+            if !shown {
+                crate::workspace::show_settings(cx);
+            }
+        });
+    }));
 
     v_flex()
         .w_full()
