@@ -31,6 +31,20 @@ const IN_MEMORY: u64 = if cfg!(test) { 64 << 10 } else { 64 << 20 };
 const BUDGET: u64 = 512 << 20;
 const STORED: u16 = 0;
 const DEFLATE: u16 = 8;
+/// Zstandard (APPNOTE 6.3.7): about as small as Deflate's best at many times its speed. Our own reader (the zip crate, with its
+/// zstd feature) and WinRAR open it; File Explorer and many other programs do not, so it is the user's choice, never the default.
+const ZSTD: u16 = 93;
+
+/// The "version needed to extract" of an entry: 6.3 for Zstandard, 4.5 for ZIP64, else 2.0.
+fn version_needed(method: u16, zip64: bool) -> u16 {
+    if method == ZSTD {
+        63
+    } else if zip64 {
+        45
+    } else {
+        20
+    }
+}
 
 /// One file, compressed.
 struct Packed {
@@ -91,21 +105,25 @@ fn level_for(path: &Path, level: u32) -> u32 {
     if already_packed(path) { 0 } else { level }
 }
 
-/// Reads and compresses one file in memory (stored when Deflate doesn't help).
-fn pack(path: &Path, level: u32) -> Result<Packed> {
+/// Reads and compresses one file in memory, with Deflate or Zstandard (stored when that doesn't help).
+fn pack(path: &Path, level: u32, zstd: bool) -> Result<Packed> {
     let raw = std::fs::read(path).with_context(|| crate::tr::tr("Dosya okunamadı: {path}").replace("{path}", &path.display().to_string()))?;
     let crc = crc32fast::hash(&raw);
     let size = raw.len() as u64;
     if level == 0 || raw.is_empty() {
         return Ok(Packed { method: STORED, crc, size, data: raw });
     }
-    let mut enc = DeflateEncoder::new(Vec::with_capacity(raw.len() / 2 + 64), Compression::new(level.min(9)));
-    enc.write_all(&raw)?;
-    let data = enc.finish()?;
+    let (method, data) = if zstd {
+        (ZSTD, zstd::bulk::compress(&raw, crate::zstd_level(level))?)
+    } else {
+        let mut enc = DeflateEncoder::new(Vec::with_capacity(raw.len() / 2 + 64), Compression::new(level.min(9)));
+        enc.write_all(&raw)?;
+        (DEFLATE, enc.finish()?)
+    };
     if data.len() as u64 >= size {
         Ok(Packed { method: STORED, crc, size, data: raw })
     } else {
-        Ok(Packed { method: DEFLATE, crc, size, data })
+        Ok(Packed { method, crc, size, data })
     }
 }
 
@@ -260,7 +278,7 @@ fn local_header(w: &Written, zip64: bool) -> Vec<u8> {
     };
     let mut h = Le::default();
     h.u32(0x0403_4b50)
-        .u16(if zip64 { 45 } else { 20 })
+        .u16(version_needed(w.method, zip64))
         .u16(1 << 11)
         .u16(w.method)
         .u16(w.dos.0)
@@ -300,7 +318,7 @@ fn central_entry(w: &Written, force64: bool) -> Vec<u8> {
     let mut h = Le::default();
     h.u32(0x0201_4b50)
         .u16(45) // made by: MS-DOS, spec 4.5
-        .u16(if zip64 { 45 } else { 20 })
+        .u16(version_needed(w.method, zip64))
         .u16(1 << 11)
         .u16(w.method)
         .u16(w.dos.0)
@@ -321,9 +339,10 @@ fn central_entry(w: &Written, force64: bool) -> Vec<u8> {
 }
 
 /// Writes `items` as a ZIP to `part`. `force64` (tests) writes every ZIP64 record.
-pub(crate) fn write(items: &[Item], part: &mut crate::Part, level: u32, ctx: &mut CompressCtx, force64: bool) -> Result<()> {
+/// Writes `items` as a zip, with Deflate, or with Zstandard when `zstd` is set ([`ZSTD`]).
+pub(crate) fn write_with(items: &[Item], part: &mut crate::Part, level: u32, zstd: bool, ctx: &mut CompressCtx, force64: bool) -> Result<()> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 32);
-    let pack_one = |item: &Item| pack(&item.path, level_for(&item.path, level));
+    let pack_one = |item: &Item| pack(&item.path, level_for(&item.path, level), zstd);
     let pool = Pool::new(items, &pack_one);
     let shown = part.path().display().to_string();
     let mut out = Out { w: BufWriter::with_capacity(1 << 20, part), pos: 0 };
@@ -367,7 +386,7 @@ pub(crate) fn write(items: &[Item], part: &mut crate::Part, level: u32, ctx: &mu
                     pool.release(i);
                     ctx.done += w.size;
                 } else {
-                    stream_big(&mut out, &mut w, item, level_for(&item.path, level), ctx)?;
+                    stream_big(&mut out, &mut w, item, level_for(&item.path, level), zstd, ctx)?;
                 }
                 ctx.emit(false);
                 written.push(w);
@@ -403,10 +422,16 @@ pub(crate) fn write(items: &[Item], part: &mut crate::Part, level: u32, ctx: &mu
     Ok(())
 }
 
-/// A big file: Deflate-streamed by the writer, then its local header patched in place.
-fn stream_big<W: Write + Seek>(out: &mut Out<W>, w: &mut Written, item: &Item, level: u32, ctx: &mut CompressCtx) -> Result<()> {
+/// A big file: Deflate- or Zstandard-streamed by the writer, then its local header patched in place.
+fn stream_big<W: Write + Seek>(out: &mut Out<W>, w: &mut Written, item: &Item, level: u32, zstd: bool, ctx: &mut CompressCtx) -> Result<()> {
     // ZIP64 header layout from the start, so the patch has room for any size
-    w.method = if level == 0 { STORED } else { DEFLATE };
+    w.method = if level == 0 {
+        STORED
+    } else if zstd {
+        ZSTD
+    } else {
+        DEFLATE
+    };
     let header = local_header(w, true);
     out.put(&header)?;
     let data_start = out.pos;
@@ -433,6 +458,12 @@ fn stream_big<W: Write + Seek>(out: &mut Out<W>, w: &mut Written, item: &Item, l
     };
     if level == 0 {
         feed(&mut out.w)?;
+    } else if zstd {
+        // (zstd's own worker threads, as tar.zst has them)
+        let mut enc = zstd::stream::write::Encoder::new(&mut out.w, crate::zstd_level(level))?;
+        let _ = enc.multithread(std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16) as u32);
+        feed(&mut enc)?;
+        enc.finish()?;
     } else {
         let mut enc = crate::pardeflate::ParDeflate::new(&mut out.w, level);
         feed(&mut enc)?;
@@ -530,9 +561,9 @@ mod tests {
         CompressCtx { progress: p, cancelled: c, done: 0, total: 0, last_emit: 0, was_cancelled: false, current: String::new() }
     }
 
-    /// [`write`] into `arch` itself.
+    /// [`write_with`] (Deflate) into `arch` itself.
     fn write_at(items: &[Item], arch: &Path, level: u32, cx: &mut CompressCtx, force64: bool) -> Result<()> {
-        write(items, &mut crate::Part::One(crate::create_part(arch).unwrap(), arch.to_path_buf()), level, cx, force64)
+        write_with(items, &mut crate::Part::One(crate::create_part(arch).unwrap(), arch.to_path_buf()), level, false, cx, force64)
     }
 
     /// Reads the archive back with the zip crate (an independent reader) and compares.
@@ -583,6 +614,24 @@ mod tests {
             write_at(&items(&root), &arch, level, &mut ctx(&mut p, &c), false).unwrap();
             check(&arch, &root);
         }
+        let _ = fs::remove_dir_all(&b);
+    }
+
+    /// Zstandard entries (method 93): read back by the zip crate and by our extract, the big file streamed, text much smaller.
+    #[test]
+    fn a_zstd_zip_reads_back_with_both_readers() {
+        let b = base("zstd");
+        let root = b.join("kaynak");
+        tree(&root);
+        let arch = b.join("z.zip");
+        let (mut p, c) = (|_| {}, || false);
+        let mut cx = ctx(&mut p, &c);
+        write_with(&items(&root), &mut crate::Part::One(crate::create_part(&arch).unwrap(), arch.clone()), 3, true, &mut cx, false).unwrap();
+        check(&arch, &root);
+        let mut za = zip::ZipArchive::new(fs::File::open(&arch).unwrap()).unwrap();
+        let poem = za.by_name("kaynak/şiir.txt").unwrap();
+        assert_eq!(poem.compression(), zip::CompressionMethod::Zstd);
+        assert!(poem.compressed_size() * 10 < poem.size());
         let _ = fs::remove_dir_all(&b);
     }
 

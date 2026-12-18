@@ -3437,6 +3437,10 @@ pub const EN: &[(&str, &str)] = &[
     // Secure delete (crate::secure_delete)
     // Smart folders: a search pinned to the sidebar (rf_core::history::search_ms)
     ("Bu aramayı kenar çubuğuna sabitle", "Pin this search to the sidebar"),
+    // Create archive › ZIP method (zstd inside a zip)
+    ("ZIP yöntemi", "ZIP method"),
+    ("Deflate (her yerde açılır)", "Deflate (opens everywhere)"),
+    ("Zstandard (çok daha hızlı; Dosya Gezgini açamaz)", "Zstandard (much faster; File Explorer can't open it)"),
     ("Güvenli sil…", "Secure delete…"),
     ("Güvenli sil", "Secure delete"),
     ("Güvenli siliniyor:", "Securely deleting:"),

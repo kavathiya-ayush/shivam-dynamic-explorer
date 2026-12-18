@@ -2024,6 +2024,7 @@ fn create_archive_dialog(items: Vec<PathBuf>, window: &mut Window, cx: &mut App)
     let protect = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let split = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let dict = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let zip_method = std::rc::Rc::new(std::cell::Cell::new(0usize));
     // (None = RAR, WinRAR's format: offered only when its Rar.exe is installed)
     let mut formats = vec![
         ("ZIP", Some(rf_archive::Format::Zip)),
@@ -2055,6 +2056,12 @@ fn create_archive_dialog(items: Vec<PathBuf>, window: &mut Window, cx: &mut App)
             options: std::iter::once(SharedString::from(t!("Otomatik"))).chain(DICT_SIZES.iter().map(|(n, _)| SharedString::from(*n))).collect(),
             selected: dict.clone(),
         },
+        // Zstandard inside a zip: much faster, but File Explorer cannot open such a zip, so never the default (compression.md, plan C)
+        Choice {
+            label: t!("ZIP yöntemi").into(),
+            options: vec![t!("Deflate (her yerde açılır)").into(), t!("Zstandard (çok daha hızlı; Dosya Gezgini açamaz)").into()],
+            selected: zip_method.clone(),
+        },
     ];
     let create = Button::new(t!("Oluştur"), Kind::Primary, move |name, window, cx| {
         let name = name.unwrap_or_default();
@@ -2085,7 +2092,8 @@ fn create_archive_dialog(items: Vec<PathBuf>, window: &mut Window, cx: &mut App)
             return Ok(());
         };
         let dest = dir.join(format!("{name}.{}", fmt.extension()));
-        let opts = rf_archive::CompressOptions { password: None, dict_size, volume_size };
+        let zip_zstd = fmt == rf_archive::Format::Zip && zip_method.get() == 1;
+        let opts = rf_archive::CompressOptions { password: None, dict_size, volume_size, zip_zstd };
         if protect.get() == 1 {
             if !fmt.encrypts() {
                 return Err(t!("tar biçimleri parola desteklemez; ZIP ya da 7z seçin").into());

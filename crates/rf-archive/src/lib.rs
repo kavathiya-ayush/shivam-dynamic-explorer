@@ -182,6 +182,8 @@ pub struct CompressOptions {
     /// Writes the archive in parts of this many bytes (`name.zip.001`, `.002`, ..., as 7-Zip
     /// does); an archive that fits in one part stays one file.
     pub volume_size: Option<u64>,
+    /// Zip only, without a password: Zstandard instead of Deflate (much faster; File Explorer can't open such a zip).
+    pub zip_zstd: bool,
 }
 
 /// One archive member as shown in the preview list.
@@ -1759,7 +1761,7 @@ pub fn compress_with(
         None => Part::One(create_part(&part_path).with_context(|| crate::tr::tr("Oluşturulamadı: {path}").replace("{path}", &part_path.display().to_string()))?, part_path.clone()),
     };
     let res = match format {
-        Format::Zip => write_zip(&items, &mut part, level, password, &mut ctx),
+        Format::Zip => write_zip(&items, &mut part, level, password, opts.zip_zstd, &mut ctx),
         Format::SevenZ => write_7z(&items, &mut part, level, password, opts.dict_size, &mut ctx),
         Format::TarZst => write_tar_zst(&items, &mut part, level, &mut ctx),
         Format::Tar => write_tar(&items, &mut part, &mut ctx),
@@ -1873,10 +1875,10 @@ fn zip_put<W: Write + Seek>(
     Ok(())
 }
 
-fn write_zip(items: &[Item], part: &mut Part, level: u32, password: Option<&str>, ctx: &mut CompressCtx) -> Result<()> {
+fn write_zip(items: &[Item], part: &mut Part, level: u32, password: Option<&str>, zstd: bool, ctx: &mut CompressCtx) -> Result<()> {
     // our parallel writer; a password needs WinZip AES from the zip crate
     match password {
-        None => zipwrite::write(items, part, level, ctx, false),
+        None => zipwrite::write_with(items, part, level, zstd, ctx, false),
         Some(pw) => zipwrite::write_aes(items, part, level, pw, ctx),
     }
 }
