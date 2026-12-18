@@ -174,12 +174,22 @@ fn speedup(r: &Results, test: OpenTest, other: AppKind) -> Option<(f64, f64)> {
 // ---------------------------------------------------------------- running
 
 fn start(cx: &mut App) {
+    start_with(cx, false)
+}
+
+/// "Compare with Windows Explorer": the same test with DS Explorer and Windows' File Explorer alone, for the plain comparison card
+/// ([`explorer_card`]). Settings' About page has a button for it too.
+pub(crate) fn compare_with_explorer(cx: &mut App) {
+    start_with(cx, true)
+}
+
+fn start_with(cx: &mut App, only_explorer: bool) {
     let st = state(cx);
     if st.running.is_some() {
         return;
     }
     let mut apps = vec![crate::bench::dsexplorer_app(), crate::bench::dsexplorer_warm_app()];
-    apps.extend(st.detected.iter().filter(|a| !st.off.contains(&a.kind)).cloned());
+    apps.extend(st.detected.iter().filter(|a| if only_explorer { a.kind == AppKind::Explorer } else { !st.off.contains(&a.kind) }).cloned());
     let plan = crate::bench::Plan { apps, open: OpenTest::ALL.to_vec(), copy: true, engines: true };
     let shared = Arc::new(Mutex::new(Shared::default()));
     let cancel = Arc::new(AtomicBool::new(false));
@@ -827,10 +837,130 @@ fn shell(p: &Palette) -> Div {
     v_flex().w_full().rounded(theme::RADIUS).bg(p.hover).border_1().border_color(p.border)
 }
 
+/// What a test does, said so anyone understands it.
+fn plain_label(t: OpenTest) -> &'static str {
+    match t {
+        OpenTest::Start => t!("Yeni bir pencere açmak"),
+        OpenTest::Files1k => t!("1.000 dosyalık bir klasörü açmak"),
+        OpenTest::Files10k => t!("10.000 dosyalık bir klasörü açmak"),
+        OpenTest::Files100k => t!("100.000 dosyalık bir klasörü açmak"),
+        OpenTest::Images => t!("2.000 resimli bir klasörü açmak"),
+    }
+}
+
+/// The top of the page: one button, "Compare with Windows Explorer", and once measured, the answer in plain words (the owner,
+/// 2026-12-18: "display it very correctly, cleanly and simply, so that everyone understands"). One sentence on top, then for each
+/// test the two times as two bars, shorter is faster, and "N× faster" (or, honestly, "N× slower") beside it. The full table with
+/// every app stays below for those who want it.
+fn explorer_card(p: &Palette, r: Option<&Results>, running: bool) -> AnyElement {
+    let explorer = app_label(AppKind::Explorer);
+    let rows: Vec<(OpenTest, f64, f64)> =
+        r.map(|r| OpenTest::ALL.iter().filter_map(|&t| speedup(r, t, AppKind::Explorer).map(|(ours, theirs)| (t, ours, theirs))).collect()).unwrap_or_default();
+    let button = crate::settings_view::button("bench-vs-explorer", p, if rows.is_empty() { t!("Windows Gezgini ile karşılaştır") } else { t!("Yeniden karşılaştır") }, |_, cx| {
+        compare_with_explorer(cx)
+    });
+    let mut card = v_flex().p_4().gap_4().child(
+        h_flex()
+            .gap_3()
+            .items_center()
+            .child(
+                div()
+                    .size(px(40.))
+                    .flex_shrink_0()
+                    .rounded_full()
+                    .bg(p.accent.opacity(0.14))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(Icon::new(L::Gauge).size(px(20.)).text_color(p.accent)),
+            )
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("DS Explorer {} {explorer}", t!("ve"))))
+                    .child(div().text_xs().text_color(p.text_secondary).child(t!("İkisi de bu bilgisayarda aynı klasörleri açar; hangisinin daha hızlı olduğunu görürsünüz."))),
+            )
+            .when(!running, |d| d.child(button)),
+    );
+    if rows.is_empty() {
+        return shell(p).child(card).into_any_element();
+    }
+    // the headline: how many times faster on average (the geometric mean of the tests, so one huge folder does not decide it alone)
+    let avg = (rows.iter().map(|(_, ours, theirs)| (theirs / ours.max(1.0)).ln()).sum::<f64>() / rows.len() as f64).exp();
+    let (headline, good) = if avg >= 1.05 {
+        (t!("Bu bilgisayarda DS Explorer, {app}'nden ortalama {x} daha hızlı.").replace("{x}", &format!("{avg:.1}×")), true)
+    } else if avg <= 0.95 {
+        (t!("Bu bilgisayarda DS Explorer, {app}'nden ortalama {x} daha yavaş.").replace("{x}", &format!("{:.1}×", 1. / avg)), false)
+    } else {
+        (t!("Bu bilgisayarda DS Explorer ile {app} aşağı yukarı aynı hızda.").to_string(), true)
+    };
+    let headline = headline.replace("{app}", explorer);
+    let green = hsla(0.4, 0.62, 0.38, 1.);
+    card = card.child(
+        div()
+            .px_4()
+            .py_3()
+            .rounded(theme::RADIUS)
+            .bg(if good { green.opacity(0.1) } else { p.danger.opacity(0.1) })
+            .text_size(px(17.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(if good { green } else { p.danger })
+            .child(headline),
+    );
+    for (t, ours, theirs) in rows {
+        let most = ours.max(theirs).max(1.0);
+        let faster = ours <= theirs;
+        let x = if faster { theirs / ours.max(1.0) } else { ours / theirs.max(1.0) };
+        let verdict = if (0.95..=1.05).contains(&(theirs / ours.max(1.0))) {
+            t!("aynı").to_string()
+        } else if faster {
+            t!("{x} daha hızlı").replace("{x}", &format!("{x:.1}×"))
+        } else {
+            t!("{x} daha yavaş").replace("{x}", &format!("{x:.1}×"))
+        };
+        let line = |name: &str, v: f64, color: Hsla| {
+            h_flex()
+                .gap_3()
+                .items_center()
+                .child(div().w(px(130.)).flex_shrink_0().text_xs().text_color(p.text_secondary).truncate().child(name.to_string()))
+                .child(div().flex_1().h(px(10.)).rounded_full().bg(p.pressed).child(div().h_full().rounded_full().bg(color).w(relative((v / most).clamp(0.02, 1.) as f32))))
+                .child(div().w(px(64.)).flex_shrink_0().text_xs().text_right().text_color(p.text).child(ms(v)))
+        };
+        card = card.child(
+            v_flex()
+                .gap_1p5()
+                .child(
+                    h_flex()
+                        .items_center()
+                        .child(div().flex_1().text_sm().font_weight(FontWeight::MEDIUM).child(plain_label(t)))
+                        .child(
+                            div()
+                                .px_2()
+                                .py_0p5()
+                                .rounded_full()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .bg(if faster { green.opacity(0.12) } else { p.danger.opacity(0.12) })
+                                .text_color(if faster { green } else { p.danger })
+                                .child(verdict),
+                        ),
+                )
+                .child(line("DS Explorer", ours, p.accent))
+                .child(line(explorer, theirs, p.text_tertiary)),
+        );
+    }
+    card = card.child(div().text_xs().text_color(p.text_tertiary).child(t!(
+        "Kısa çubuk daha hızlıdır. Her uygulama her klasörü 3 kez açar, ortadaki süre sayılır. Sonuç bilgisayara ve diske göre değişir."
+    )));
+    shell(p).child(card).into_any_element()
+}
+
 pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     let st = state(cx);
     let running = st.running.is_some();
     let mut out = Vec::new();
+    out.push(explorer_card(p, st.results.as_ref(), running));
 
     // intro: what it does, on which machine, with which apps
     let machine = st.machine.as_ref().map(machine_line).unwrap_or_default();

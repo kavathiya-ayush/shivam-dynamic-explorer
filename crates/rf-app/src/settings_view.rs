@@ -6504,7 +6504,22 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
 /// While licenses are not in force ([`crate::license::LIVE`]) only a line that says so.
 fn license_section(p: &Palette) -> Vec<AnyElement> {
     use crate::license;
-    let mut v = vec![section(p, t!("Lisans"))];
+    // (here, where people look for what the app is: one click to see it against Windows' own File Explorer, on their own PC)
+    let mut v = vec![
+        section(p, t!("Hız")),
+        card(
+            p,
+            L::Gauge,
+            t!("Windows Gezgini ile karşılaştır"),
+            Some(t!("DS Explorer ile Windows Gezgini bu bilgisayarda aynı klasörleri açar; sonucu sade bir karşılaştırma olarak görürsünüz. Birkaç dakika sürer.")),
+            button("about-vs-explorer", p, t!("Karşılaştır"), |_, cx| {
+                open_page(Page::Speed, cx);
+                crate::bench_view::compare_with_explorer(cx);
+                cx.refresh_windows();
+            }),
+        ),
+        section(p, t!("Lisans")),
+    ];
     if !license::LIVE {
         v.push(card(p, L::BadgeCheck, t!("DS Explorer şimdilik ücretsiz"), Some(t!("Lisanslar yakında geliyor. O zamana kadar her özellik herkese açık.")), div().into_any_element()));
         return v;
