@@ -135,12 +135,14 @@ DS Explorer already has most of it. Ideas not in the code yet:
   `search-ms:` link among the pinned paths (`rf_core::history::search_ms`); `FolderView::navigate` turns it back into the search.
   The search knows names, `ext:` and `kind:`, not size or date yet, so "files over 1 GB" needs those filters first.
 
+- **C, zstd inside a zip.** Create archive › "ZIP method": Deflate (the default, opens everywhere) or Zstandard (method 93,
+  `zipwrite::write_with`). The `zip` crate's `zstd` feature lets DS Explorer read such zips; File Explorer can't, the dialog says so.
+- **D, send to phone.** Right-click › "Send to phone (QR code)…" (`crates/rf-app/src/phone_send.rs`, the `qrcodegen` crate): the files
+  on this PC's network address behind a 128-bit secret link, shown as a QR code; the phone's browser downloads them. It listens on the
+  Wi-Fi/Ethernet address only, serves only the listed files by number, and stops when its window closes or after 15 idle minutes.
+
 ## Still to decide
 
-- **zstd inside a zip** needs the `zip` crate's `zstd` feature to read such zips (a Cargo.lock change), and File Explorer can't
-  open them: ask the user.
-- **Send to phone** without an app on the phone (a QR code and a page on the local network) needs a QR library (a new dependency)
-  and opens a network port: ask the user. The share sheet (Nearby Share, Phone Link) is already there.
 - Size and date words in the search (`size:>1GB`, `date:thismonth`), for smart folders like "files over 1 GB".
 - B's photo choice: lossless JPEG XL needs libjxl (a C++ library, new dependency), or keep to WebP/AVIF, which we already have.
 - Whether "Make smaller" is free or one of the paid features (docs/design/license.md).
