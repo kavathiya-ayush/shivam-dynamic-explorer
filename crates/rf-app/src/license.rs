@@ -22,7 +22,7 @@ pub const LIVE: bool = false;
 /// The license server (the website's functions).
 const SERVER: &str = "https://shivam-dynamic.vercel.app/api/v1";
 /// The plans and the checkout.
-pub const SHOP_URL: &str = "https://shivam-dynamic.vercel.app/pricing";
+pub const SHOP_URL: &str = "https://reconx-sigma.vercel.app/dsexplorer.html";
 /// "My licenses": the keys, their PCs, removing a lost PC.
 pub const ACCOUNT_URL: &str = "https://shivam-dynamic.vercel.app/account";
 
