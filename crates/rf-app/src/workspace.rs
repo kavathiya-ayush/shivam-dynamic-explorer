@@ -4824,63 +4824,17 @@ impl Workspace {
                             .justify_center()
                             .rounded_full()
                             .text_color(p.text_secondary)
-                            .hover(|s| s.bg(p.hover))
+                            .hover(|s| s.opacity(0.85))
                             .when(!popups_open, |d| d.tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Profil ve lisans")).build(w, cx)))
-                            .child(Icon::new(L::User).size(px(18.)))
+                            .child(crate::profile::avatar(p, 24.))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_click(cx.listener(|this, _, window, cx| this.profile_menu(window, cx))),
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                // under the button, the flyout's right edge just left of the window buttons
+                                let pos = point(px((this.viewport_w - 140. - 400.).max(0.)), theme::titlebar_h());
+                                crate::profile::toggle(pos, window, cx)
+                            })),
                     ),
             )
-    }
-
-    /// The profile button's menu: the Windows user and PC, the license's state, its key (only the last group), and the way to
-    /// the license settings and the account page.
-    fn profile_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        use crate::fluent_menu::{Item, Menu, MenuIcon};
-        use crate::license;
-        let open_license = |_: &mut Window, cx: &mut App| {
-            crate::settings_view::open_page(crate::settings_view::Page::About, cx);
-            crate::workspace::show_settings(cx);
-        };
-        let web = |url: &'static str| {
-            move |_: &mut Window, _: &mut App| {
-                std::thread::spawn(move || {
-                    let _ = rf_win::shell::open(std::path::Path::new(url));
-                });
-            }
-        };
-        let user = std::env::var("USERNAME").unwrap_or_default();
-        let pc = std::env::var("COMPUTERNAME").unwrap_or_default();
-        let machine = license::machine_id();
-        let mut items = vec![
-            Item::action(format!("{user} · {pc}"), MenuIcon::Lucide(L::User), open_license),
-            // (clicked: copied, for the website's account page or support)
-            Item::action(format!("{} {machine}", t!("Bilgisayar kimliği:")), MenuIcon::Lucide(L::Hash), move |_, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(machine.clone()))
-            })
-            .hint(t!("Kopyala")),
-        ];
-        if license::LIVE {
-            let (title, desc) = license::describe();
-            items.push(Item::action(title, MenuIcon::Lucide(L::BadgeCheck), open_license));
-            items.push(Item::action(desc, MenuIcon::Lucide(L::CalendarClock), open_license));
-            if let Some(key) = license::key() {
-                // (the last group only, as in Settings: a key on a screen share is not given away)
-                let shown = format!("DSX-•••••-•••••-•••••-•••••-{}", key.rsplit('-').next().unwrap_or(""));
-                items.push(Item::action(shown, MenuIcon::Lucide(L::ShieldCheck), open_license));
-            }
-        } else {
-            items.push(Item::action(t!("DS Explorer şimdilik ücretsiz"), MenuIcon::Lucide(L::BadgeCheck), open_license));
-        }
-        items.push(Item::Separator);
-        items.push(Item::action(t!("Lisans ayarları…"), MenuIcon::Lucide(L::Settings), open_license));
-        items.push(Item::action(t!("Hesabım (web sitesi)"), MenuIcon::Lucide(L::ExternalLink), web(license::ACCOUNT_URL)));
-        if license::LIVE && license::key().is_none() {
-            items.push(Item::action(t!("Lisans al"), MenuIcon::Lucide(L::ExternalLink), web(license::SHOP_URL)));
-        }
-        // under the button, the menu's right edge near the window's
-        let pos = point(px((self.viewport_w - 150. - 300.).max(0.)), theme::titlebar_h());
-        crate::fluent_menu::show_context(Menu { quick: Vec::new(), items }, pos, window, cx);
     }
 
     /// The tabs in a column down the left of the window (issue 1790, "vertical tabs"), as browsers' vertical tabs: a header with

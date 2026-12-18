@@ -92,6 +92,7 @@ mod seasonal;
 mod secure_delete;
 mod phone_send;
 mod stall_watch;
+mod profile;
 mod settings_nav;
 mod settings_related;
 mod spring_load;
@@ -1461,6 +1462,8 @@ pub fn main() {
         installer::spawn_checks(cx, |cx| cx.refresh_windows());
         // freezes of the interface thread go to the log, with what came just before (crate::stall_watch)
         stall_watch::start(cx);
+        // the profile photo, read in the background (crate::profile)
+        profile::start(cx);
         // the license: the first start written down, the lease renewed (in the background; nothing while licenses are not in force)
         license::start(cx);
         // add-on updates: looked for in the background, offered in the status bar (or installed, when the user wants that)
