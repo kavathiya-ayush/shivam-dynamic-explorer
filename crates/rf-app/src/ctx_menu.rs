@@ -937,6 +937,11 @@ impl FolderView {
         }
         let d = dir.to_path_buf();
         v.push(Item::action(t!("Kenar çubuğuna sabitle"), icon(L::Pin), act(me, move |v, _, cx| v.pin(d.clone(), cx))));
+        // a search kept in the sidebar, run again each time it is opened: a smart folder ("kind:video" on D:)
+        if let rf_core::Location::Search { root, query } = self.location() {
+            let link = PathBuf::from(rf_core::history::search_ms(root, query));
+            v.push(Item::action(t!("Bu aramayı kenar çubuğuna sabitle"), icon(L::Search), act(me, move |v, _, cx| v.pin(link.clone(), cx))));
+        }
         v.push(Item::action(t!("Yolu kopyala"), icon(L::ClipboardCopy), act(me, |v, _, cx| v.copy_path(cx))));
         let folder = dir.to_path_buf();
         v.push(Item::action(t!("Adı kopyala"), icon(L::ClipboardCopy), move |_, cx| crate::ops::copy_folder_name(&folder, cx)));

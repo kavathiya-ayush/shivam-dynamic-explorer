@@ -730,11 +730,15 @@ impl Places {
                     .into_iter()
                     .map(|path| match known.iter().find(|(_, p)| *p == path) {
                         Some((k, _)) => Pinned { title: k.title().to_string(), path, icon: known_icon(*k), shell_icon: None },
-                        None => Pinned {
-                            title: rf_core::history::pin_name(&path),
-                            path,
-                            icon: L::Folder,
-                            shell_icon: None,
+                        // a saved search (a smart folder, rf_core::history::search_ms): named by its words and place
+                        None => match rf_core::history::search_pin_title(&path) {
+                            Some(title) => Pinned { title, path, icon: L::Search, shell_icon: None },
+                            None => Pinned {
+                                title: rf_core::history::pin_name(&path),
+                                path,
+                                icon: L::Folder,
+                                shell_icon: None,
+                            },
                         },
                     })
                     .collect(),
@@ -762,7 +766,7 @@ impl Places {
             let (pinned, user_folders, drives, libraries, network) = work.await;
             // the names of the pinned folders and of the folders above them (the breadcrumb of a click on a pin), read off the UI
             // thread and not in the piece the sidebar waits for
-            let pin_paths: Vec<PathBuf> = pinned.iter().chain(user_folders.iter().map(|(_, f)| f)).flat_map(|p| crate::nav_touch::label_paths(&p.path)).collect();
+            let pin_paths: Vec<PathBuf> = pinned.iter().chain(user_folders.iter().map(|(_, f)| f)).filter(|p| !rf_core::history::is_search_ms(&p.path)).flat_map(|p| crate::nav_touch::label_paths(&p.path)).collect();
             let pin_names = cx.background_spawn(async move { rf_win::localized::warm(pin_paths) });
             let _ = this.update(cx, |p, cx| {
                 // A drive that is gone from the system (unplugged, ejected elsewhere) takes the panes on it Home, as our own eject does

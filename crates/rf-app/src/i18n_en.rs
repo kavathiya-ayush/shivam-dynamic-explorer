@@ -3435,6 +3435,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Küçük kopyalar asılların yanına yapılır, asıllara dokunulmaz. Yer, kopyaları kontrol edip asılları sildiğinizde açılır.", "The small copies are made next to the originals, which are not touched. The space is freed once you have checked the copies and deleted the originals."),
     ("Bu klasörü küçült…", "Make this folder smaller…"),
     // Secure delete (crate::secure_delete)
+    // Smart folders: a search pinned to the sidebar (rf_core::history::search_ms)
+    ("Bu aramayı kenar çubuğuna sabitle", "Pin this search to the sidebar"),
     ("Güvenli sil…", "Secure delete…"),
     ("Güvenli sil", "Secure delete"),
     ("Güvenli siliniyor:", "Securely deleting:"),

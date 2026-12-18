@@ -901,7 +901,9 @@ fn update_jump_list(places: &crate::places::Places) {
         return;
     }
     // in the UI language, as the sidebar shows them (a default pin's title is its Turkish name)
-    let pins: Vec<(String, PathBuf)> = places.pinned.iter().map(|p| (crate::i18n::td(&p.title), p.path.clone())).collect();
+    // (a saved search is no folder the taskbar could open)
+    let pins: Vec<(String, PathBuf)> =
+        places.pinned.iter().filter(|p| !rf_core::history::is_search_ms(&p.path)).map(|p| (crate::i18n::td(&p.title), p.path.clone())).collect();
     // the folders used last (Windows' recent items), without the pinned ones
     let recent: Vec<(String, PathBuf)> = places
         .recent
@@ -7608,7 +7610,7 @@ impl Workspace {
         };
         let bin_layout = sidebar_bin_layout(recycle_place, recycle_shown, self.hd_installed, hd_top);
         // the open folder is already a selected row of the sidebar (a pinned folder or a drive): the tree draws no second selection
-        let mut shown_elsewhere = pinned.iter().any(|f| cur == Location::Path(f.path.clone()));
+        let mut shown_elsewhere = pinned.iter().any(|f| cur == Location::from_pin(&f.path));
         let labels = {
             // a pin named after its folder shows the folder's own name from desktop.ini, as the list and Explorer do (#2379; the
             // cache only: the places' reading filled it on a worker)
@@ -7626,7 +7628,8 @@ impl Workspace {
             if recycle_position == Some(i) {
                 head = head.children(recycle_item.take());
             }
-            let loc = Location::Path(f.path.clone());
+            // (a saved search opens as the search: rf_core::history::search_ms)
+            let loc = Location::from_pin(&f.path);
             let active = cur == loc;
             let title = labels[i].clone();
             let drag = PinDrag { ix: i, path: f.path.clone(), title: title.clone().into() };

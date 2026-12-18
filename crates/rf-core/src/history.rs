@@ -628,6 +628,82 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Every byte but letters, digits and `-_.~` as `%XX` (the reverse of [`percent_decode`]; a space is `%20`, `+` is `%2B`).
+fn percent_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for &b in s.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// A saved search, a "smart folder" pinned to the sidebar, as a Windows search link: `search-ms:query=…&crumb=location:…`, which
+/// [`Location::from_search_ms`] reads back. Kept among the pinned paths, so the pins need no second list. (The folder is escaped
+/// twice: `from_search_ms` decodes the crumb, then the folder in it.)
+pub fn search_ms(root: &Path, query: &str) -> String {
+    format!("search-ms:query={}&crumb=location:{}", percent_encode(query), percent_encode(&percent_encode(&root.to_string_lossy())))
+}
+
+/// Whether a pinned path is a saved search ([`search_ms`]) rather than a folder.
+pub fn is_search_ms(p: &Path) -> bool {
+    p.to_str().and_then(|s| s.get(..10)).is_some_and(|x| x.eq_ignore_ascii_case("search-ms:"))
+}
+
+/// What a saved search is called in the sidebar: "kind:video (D:)".
+pub fn search_pin_title(p: &Path) -> Option<String> {
+    match Location::from_search_ms(p.to_str()?)? {
+        Location::Search { root, query } => {
+            let place = display_name(&root);
+            Some(if place.is_empty() { query } else { format!("{query} ({place})") })
+        }
+        _ => None,
+    }
+}
+
+impl Location {
+    /// Where a pin leads: its folder, or for a saved search ([`search_ms`]) the search.
+    pub fn from_pin(path: &Path) -> Location {
+        if is_search_ms(path)
+            && let Some(search) = path.to_str().and_then(Location::from_search_ms)
+        {
+            return search;
+        }
+        Location::Path(path.to_path_buf())
+    }
+
+    /// The same place, with a saved search that came as a path (a pin, a jump to it) turned into the search.
+    pub fn resolve_pin(self) -> Location {
+        match self {
+            Location::Path(p) if is_search_ms(&p) => Location::from_pin(&p),
+            other => other,
+        }
+    }
+}
+
+#[cfg(test)]
+mod search_pin_tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_search_comes_back_as_it_was() {
+        for (root, query) in [(r"D:\", "kind:video"), (r"C:\Users\Ayşe\İş & Ev\100%", "rapor ext:pdf,docx a+b=c")] {
+            let link = search_ms(Path::new(root), query);
+            assert!(is_search_ms(Path::new(&link)));
+            let want = Location::Search { root: PathBuf::from(root), query: query.to_string() };
+            assert_eq!(Location::from_pin(Path::new(&link)), want);
+            assert_eq!(Location::Path(PathBuf::from(&link)).resolve_pin(), want);
+        }
+        assert_eq!(search_pin_title(Path::new(&search_ms(Path::new(r"C:\Users\Ayşe\Videolar"), "kind:video"))).as_deref(), Some("kind:video (Videolar)"));
+        // a folder pin stays a folder
+        assert!(!is_search_ms(Path::new(r"C:\search-ms")));
+        assert_eq!(Location::from_pin(Path::new(r"C:\Proje")), Location::Path(PathBuf::from(r"C:\Proje")));
+    }
+}
+
 #[cfg(test)]
 mod search_ms_tests {
     use super::Location;
