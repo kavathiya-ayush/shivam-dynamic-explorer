@@ -4,7 +4,7 @@ members = ["crates/rf-core", "crates/rf-win", "crates/rf-glass", "crates/rf-linu
 exclude = ["vendor/velopack"]
 
 [workspace.package]
-version = "1.3.7"
+version = "1.3.8"
 edition = "2024"
 license = "MIT"
 publish = false
