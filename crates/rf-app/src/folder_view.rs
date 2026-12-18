@@ -2032,6 +2032,7 @@ impl FolderView {
         // a saved search pinned to the sidebar (a smart folder) is kept among the pins as a search link: every way a pin is opened
         // (the sidebar, Home, a jump) comes here as a path, and opens the search (rf_core::history::search_ms)
         let to = to.resolve_pin();
+        crate::stall_watch::note(format!("opened {}", to.path().map(|p| p.display().to_string()).unwrap_or_else(|| "a view".into())));
         let anim_kind = crate::nav_anim::classify_navigation(self.location(), &to);
         self.remember_scroll();
         if to == Location::RecycleBin {

@@ -91,6 +91,7 @@ mod select_box;
 mod seasonal;
 mod secure_delete;
 mod phone_send;
+mod stall_watch;
 mod settings_nav;
 mod settings_related;
 mod spring_load;
@@ -1458,6 +1459,8 @@ pub fn main() {
         // updates from GitHub Releases (installed copies only)
         installer::set_beta_updates(cx.global::<settings::Settings>().beta_updates);
         installer::spawn_checks(cx, |cx| cx.refresh_windows());
+        // freezes of the interface thread go to the log, with what came just before (crate::stall_watch)
+        stall_watch::start(cx);
         // the license: the first start written down, the lease renewed (in the background; nothing while licenses are not in force)
         license::start(cx);
         // add-on updates: looked for in the background, offered in the status bar (or installed, when the user wants that)

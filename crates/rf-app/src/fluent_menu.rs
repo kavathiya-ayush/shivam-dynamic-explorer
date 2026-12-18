@@ -429,6 +429,7 @@ fn show_ex(
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<MenuView> {
+    crate::stall_watch::note("a menu opened");
     if host(cx).is_some() {
         close(window, cx);
     }
