@@ -473,12 +473,15 @@ pub struct Glide {
     from: f32,
     to: f32,
     since: Option<Instant>,
+    /// Where the last frame drew it. The glide is over only once a frame has drawn it at `to`: its time running out between the
+    /// frame and the question "still running?" left it a few pixels short of its row for good (a user's screenshot, 2026-12-18).
+    drawn: f32,
 }
 
 impl Glide {
     /// The capsule at rest at `to` (its first sight: it appears there, it does not glide in).
     pub fn at(to: f32) -> Glide {
-        Glide { from: to, to, since: None }
+        Glide { from: to, to, since: None, drawn: to }
     }
 
     pub fn pos(&self, now: Instant, animate: bool) -> f32 {
@@ -490,7 +493,7 @@ impl Glide {
 
     /// Still on its way (a frame has to be asked for).
     pub fn running(&self, now: Instant, animate: bool) -> bool {
-        animate && self.since.is_some_and(|s| now.saturating_duration_since(s) < GLIDE)
+        animate && (self.since.is_some_and(|s| now.saturating_duration_since(s) < GLIDE) || (self.drawn - self.to).abs() > 0.01)
     }
 
     /// Aims the capsule at `to`; returns where to draw it now.
@@ -500,7 +503,8 @@ impl Glide {
             self.to = to;
             self.since = Some(now);
         }
-        self.pos(now, animate)
+        self.drawn = self.pos(now, animate);
+        self.drawn
     }
 
     /// Puts it at `to` without a glide (the list changed under it: a filter, a new menu).
