@@ -7356,7 +7356,7 @@ dependencies = [
 
 [[package]]
 name = "rf-app"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "anyhow",
  "chrono",
@@ -7404,7 +7404,7 @@ dependencies = [
 
 [[package]]
 name = "rf-archive"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "anyhow",
  "bzip2",
@@ -7428,7 +7428,7 @@ dependencies = [
 
 [[package]]
 name = "rf-convert"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "anyhow",
  "calamine",
@@ -7454,7 +7454,7 @@ dependencies = [
 
 [[package]]
 name = "rf-core"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "anyhow",
  "chardetng",
@@ -7472,7 +7472,7 @@ dependencies = [
 
 [[package]]
 name = "rf-dialog"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "embed-resource",
  "serde",
@@ -7483,7 +7483,7 @@ dependencies = [
 
 [[package]]
 name = "rf-elevate"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "embed-resource",
  "rayon",
@@ -7492,7 +7492,7 @@ dependencies = [
 
 [[package]]
 name = "rf-glass"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "crossbeam-channel",
  "log",
@@ -7503,7 +7503,7 @@ dependencies = [
 
 [[package]]
 name = "rf-jxl"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "image",
  "jxl-image-rs-integration",
@@ -7513,7 +7513,7 @@ dependencies = [
 
 [[package]]
 name = "rf-launcher"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "embed-resource",
  "windows 0.62.2",
@@ -7521,7 +7521,7 @@ dependencies = [
 
 [[package]]
 name = "rf-linux"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "anyhow",
  "chrono",
@@ -7540,7 +7540,7 @@ dependencies = [
 
 [[package]]
 name = "rf-nearby"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "anyhow",
  "blake3",
@@ -7560,7 +7560,7 @@ dependencies = [
 
 [[package]]
 name = "rf-player"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "anyhow",
  "fast_image_resize",
@@ -7577,7 +7577,7 @@ dependencies = [
 
 [[package]]
 name = "rf-shellguard"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "embed-resource",
  "windows 0.62.2",
@@ -7585,7 +7585,7 @@ dependencies = [
 
 [[package]]
 name = "rf-win"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "anyhow",
  "blake3",
@@ -7939,7 +7939,7 @@ dependencies = [
 
 [[package]]
 name = "rustdecoder"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "crc32fast",
  "flate2",
