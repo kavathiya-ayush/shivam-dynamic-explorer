@@ -217,12 +217,20 @@ async fn send_file(conn: &quinn::Connection, index: u32, path: &Path, offset: u6
         Ok(hasher.finalize().to_hex().to_string())
     });
     while let Some(buf) = rx.recv().await {
-        stream.write_all(&buf).await?;
-        done.fetch_add(buf.len() as u64, Ordering::Relaxed);
+        // (handed to QUIC as it is: `write_all` copied every block into the stream's buffer first)
+        let n = buf.len() as u64;
+        stream.write_chunk(buf.into()).await?;
+        done.fetch_add(n, Ordering::Relaxed);
     }
     let hash = reader.await??;
     stream.finish()?;
     Ok(hash)
+}
+
+/// A channel of what `piece` takes out of a [`quinn::Chunk`]: QUIC's own buffer type, named this way so that this crate needs no
+/// dependency of its own on the crate that defines it.
+fn piece_channel<T>(_piece: fn(quinn::Chunk) -> T, n: usize) -> (tokio::sync::mpsc::Sender<T>, tokio::sync::mpsc::Receiver<T>) {
+    tokio::sync::mpsc::channel(n)
 }
 
 /// Reads until `buf` is full or the file ends.
@@ -420,7 +428,8 @@ async fn receive(
             let offset = header.offset;
             // (a buffer no bigger than what is left of the file, for the same reason as the sender's block)
             let buffer = (sizes[index] - offset).saturating_add(1).min(BLOCK as u64) as usize;
-            let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(1024);
+            // (the network's pieces go to the writer as they came: copying each into a new buffer first cost a pass over every byte)
+            let (tx, mut rx) = piece_channel(|c: quinn::Chunk| c.bytes, 1024);
             let path = stage.clone();
             let writer = tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
                 use std::io::{Read as _, Seek as _, Write as _};
@@ -453,7 +462,7 @@ async fn receive(
                 written += chunk.bytes.len() as u64;
                 anyhow::ensure!(written <= sizes[index], "more bytes than offered");
                 let n = chunk.bytes.len() as u64;
-                if tx.send(chunk.bytes.to_vec()).await.is_err() {
+                if tx.send(chunk.bytes).await.is_err() {
                     // (the writer stopped: its error is the one that counts)
                     break;
                 }
