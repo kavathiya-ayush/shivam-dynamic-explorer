@@ -145,15 +145,23 @@ pub fn estimate(plan: &Plan, c: Choices) -> u64 {
         .iter()
         .map(|f| {
             let share = match f.kind {
-                Kind::Video if c.videos => 0.3,
-                Kind::Photo if c.photos => 0.5,
-                Kind::Bitmap => 0.5,
-                Kind::Sound => 0.6,
-                _ => 1.0,
+                Kind::Video if !c.videos => 1.0,
+                Kind::Photo if !c.photos => 1.0,
+                k => share(k),
             };
             (f.size as f64 * share) as u64
         })
         .sum()
+}
+
+/// About what share of its size a file of this kind keeps when made smaller (also the Space saver tab's, `crate::disk_saver`).
+pub fn share(kind: Kind) -> f64 {
+    match kind {
+        Kind::Video => 0.3,
+        Kind::Photo | Kind::Bitmap => 0.5,
+        Kind::Sound => 0.6,
+        Kind::Other => 1.0,
+    }
 }
 
 /// Where the result goes.

@@ -343,7 +343,7 @@ pub(crate) fn may_tick(ticks: &[bool], i: usize) -> bool {
     ticks.iter().enumerate().any(|(j, &on)| j != i && !on)
 }
 
-fn btn(id: &'static str, p: &Palette, label: impl Into<SharedString>, primary: bool, enabled: bool) -> Stateful<Div> {
+pub(crate) fn btn(id: &'static str, p: &Palette, label: impl Into<SharedString>, primary: bool, enabled: bool) -> Stateful<Div> {
     div()
         .id(id)
         .h(px(30.))

@@ -44,11 +44,13 @@ pub enum DiskEvent {
 
 impl EventEmitter<DiskEvent> for DiskUsageView {}
 
-/// The page's two tabs: where the space goes, and the files that are there twice (issue 1378).
+/// The page's tabs: where the space goes, the files that are there twice (issue 1378), and what Make smaller would win
+/// (`disk_saver`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Usage,
     Duplicates,
+    Saver,
 }
 
 /// One drawn rectangle of the treemap.
@@ -70,6 +72,9 @@ pub struct DiskUsageView {
     tab: Tab,
     dupes: Option<Entity<crate::disk_dupes::DupesView>>,
     _dupes_sub: Option<Subscription>,
+    /// The Space saver tab's counts, worked out on a background thread the first time the tab is shown (`count_savings`).
+    saver: Option<Arc<crate::disk_saver::Savings>>,
+    _saver_task: Option<Task<()>>,
     cur: u32,
     metric: Metric,
     /// Children of `cur`, biggest first.
@@ -98,6 +103,8 @@ impl DiskUsageView {
             tab: Tab::Usage,
             dupes: None,
             _dupes_sub: None,
+            saver: None,
+            _saver_task: None,
             cur: 0,
             metric: Metric::Logical,
             kids: Vec::new(),
@@ -123,6 +130,9 @@ impl DiskUsageView {
         self.reopen = self.tree.as_ref().map(|t| t.path(self.cur));
         self.scan = Some(DiskScan::start_with(self.root.clone(), crate::admin_helper::fast_tree));
         self.tree = None;
+        // (the counts were of the old tree)
+        self.saver = None;
+        self._saver_task = None;
         self.progress = (0, 0);
         self.cur = 0;
         self.kids.clear();
@@ -154,6 +164,9 @@ impl DiskUsageView {
                         v.tree = Some(Arc::new(t));
                         v.scan = None;
                         v.refresh_kids();
+                        if v.tab == Tab::Saver {
+                            v.count_savings(cx);
+                        }
                         cx.notify();
                         return true;
                     }
@@ -185,8 +198,24 @@ impl DiskUsageView {
             }));
             self.dupes = Some(view);
         }
+        if tab == Tab::Saver && self.saver.is_none() && self._saver_task.is_none() {
+            self.count_savings(cx);
+        }
         self.tab = tab;
         cx.notify();
+    }
+
+    /// Counts the tree for the Space saver tab, off the interface thread (a drive's tree has millions of entries).
+    fn count_savings(&mut self, cx: &mut Context<Self>) {
+        let Some(tree) = self.tree.clone() else { return };
+        self._saver_task = Some(cx.spawn(async move |this, cx| {
+            let counted = cx.background_executor().spawn(async move { crate::disk_saver::Savings::count(&tree) }).await;
+            let _ = this.update(cx, |v, cx| {
+                v.saver = Some(Arc::new(counted));
+                v._saver_task = None;
+                cx.notify();
+            });
+        }));
     }
 
     fn refresh_kids(&mut self) {
@@ -441,7 +470,8 @@ impl Render for DiskUsageView {
             .rounded(theme::RADIUS_SM)
             .bg(p.pressed)
             .child(tab_seg("t-usage", t!("Kullanım"), Tab::Usage))
-            .child(tab_seg("t-dupes", t!("Kopyalar"), Tab::Duplicates));
+            .child(tab_seg("t-dupes", t!("Kopyalar"), Tab::Duplicates))
+            .child(tab_seg("t-saver", t!("Yer kazan"), Tab::Saver));
         let summary = format!(
             "{} · {}",
             format::size(t.weight(cur, metric)),
@@ -477,6 +507,17 @@ impl Render for DiskUsageView {
                 .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|v, _: &MouseDownEvent, _, cx| v.forward(cx)))
                 .child(header)
                 .child(div().flex_1().min_h_0().child(d))
+                .into_any_element();
+        }
+        // the Space saver tab: the same header (its path is the folder counted), what Make smaller would win below
+        if tab == Tab::Saver {
+            let body = self.render_saver(&p, cx);
+            return v_flex()
+                .size_full()
+                .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|v, _: &MouseDownEvent, _, cx| v.back(cx)))
+                .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|v, _: &MouseDownEvent, _, cx| v.forward(cx)))
+                .child(header)
+                .child(div().flex_1().min_h_0().child(body))
                 .into_any_element();
         }
 
@@ -719,6 +760,137 @@ impl DiskUsageView {
             .child(div().text_color(p.text).child(t!("Disk kullanımı hesaplanıyor…")))
             .child(div().text_sm().text_color(p.text_secondary).child(format!("{} {} · {} · {} s", count(entries), t!("öğe"), format::size(bytes), secs)))
             .child(div().text_xs().text_color(p.text_tertiary).child(t!("Sekmeyi kapatmak taramayı durdurur")))
+    }
+
+    /// The Space saver tab (`crate::disk_saver`): about how much Make smaller would win in the folder shown, by kind, and in each of
+    /// its children, the most first, with the command on each. A folder row opens the folder, like the Usage tab's list.
+    fn render_saver(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        use crate::disk_saver::{Part, saving_of};
+        let Some(t) = self.tree.clone() else { return div().into_any_element() };
+        let centered = |icon_text: &'static str, note: Option<&'static str>| {
+            v_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .px_6()
+                .child(Icon::new(L::Minimize2).size(px(36.)).text_color(p.accent))
+                .child(div().text_color(p.text).child(icon_text))
+                .when_some(note, |d, n| d.child(div().text_xs().text_color(p.text_tertiary).child(n)))
+                .into_any_element()
+        };
+        let Some(s) = self.saver.clone() else { return centered(t!("Hesaplanıyor…"), None) };
+        let cur = self.cur;
+        let save = s.saving(cur);
+        if save == 0 {
+            return centered(
+                t!("Burada küçülecek bir şey yok"),
+                Some(t!("Videolar, JPEG fotoğraflar, BMP ve TIFF resimler ve WAV sesler küçültülebilir: bu klasörde hiçbiri yok.")),
+            );
+        }
+        let size = t.size(cur);
+        let labels = [t!("Videolar → MP4"), t!("Fotoğraflar → WebP"), t!("BMP ve TIFF resimler → PNG (kayıpsız)"), t!("WAV sesler → FLAC (kayıpsız)")];
+        let mut kinds = v_flex().gap_0p5();
+        for (i, part) in s.parts(cur).iter().enumerate() {
+            if part.count == 0 {
+                continue;
+            }
+            let mut one = [Part::default(); 4];
+            one[i] = *part;
+            let after = part.bytes.saturating_sub(saving_of(&one));
+            kinds = kinds.child(div().text_xs().text_color(p.text_secondary).child(format!(
+                "{}: {} · {} → {} {}",
+                labels[i],
+                count(part.count as u64),
+                format::size(part.bytes),
+                t!("tahminen yaklaşık"),
+                format::size(after)
+            )));
+        }
+        let cur_path = t.path(cur);
+        // (a drive's own folder has nothing next to it to put the smaller copies in)
+        let can_all = cur_path.parent().is_some();
+        let head = h_flex()
+            .px_3()
+            .py_3()
+            .gap_3()
+            .items_start()
+            .border_b_1()
+            .border_color(p.divider)
+            .child(Icon::new(L::Minimize2).size(px(28.)).text_color(p.accent))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_1()
+                    .child(div().text_color(p.text).font_weight(FontWeight::SEMIBOLD).child(t!("Yaklaşık {size} kazanılabilir").replace("{size}", &format::size(save))))
+                    .child(div().text_sm().text_color(p.text_secondary).child(format!("{} → {} {}", format::size(size), t!("tahminen yaklaşık"), format::size(size.saturating_sub(save)))))
+                    .child(kinds)
+                    .child(div().text_xs().text_color(p.text_tertiary).child(t!("Küçük kopyalar asılların yanına yapılır, asıllara dokunulmaz. Yer, kopyaları kontrol edip asılları sildiğinizde açılır."))),
+            )
+            .when(can_all, |d| {
+                d.child(
+                    crate::disk_dupes::btn("sv-all", p, t!("Bu klasörü küçült…"), true, true)
+                        .on_click(cx.listener(move |_, _, window, cx| crate::shrink::start(vec![cur_path.clone()], window, cx))),
+                )
+            });
+        let mut rows: Vec<(u32, u64)> = t.children(cur).map(|id| (id, s.saving(id))).filter(|&(_, win)| win > 0).collect();
+        rows.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        let mut list = v_flex().id("sv-list").flex_1().min_h_0().overflow_y_scroll().p_1();
+        for (i, &(id, win)) in rows.iter().take(LIST_MAX).enumerate() {
+            let cat = category_of(&t, id);
+            let path = t.path(id);
+            let hov = self.hover == Some(id);
+            list = list.child(
+                h_flex()
+                    .id(("sv-row", i))
+                    .h(theme::ROW_H)
+                    .px_2()
+                    .gap_2()
+                    .items_center()
+                    .flex_shrink_0()
+                    .rounded(theme::RADIUS_SM)
+                    .text_sm()
+                    .cursor_pointer()
+                    .when(hov, |d| d.bg(p.hover))
+                    .on_hover(cx.listener(move |v, on: &bool, _, cx| {
+                        let want = on.then_some(id);
+                        if *on && v.hover != want || !*on && v.hover == Some(id) {
+                            v.hover = want;
+                            cx.notify();
+                        }
+                    }))
+                    .on_click(cx.listener(move |v, ev: &ClickEvent, _, cx| v.activate(id, ev.click_count(), cx)))
+                    .child(Icon::new(icons::icon_for(cat)).size(px(16.)).text_color(theme::kind_color(cat, p.dark)))
+                    .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(t.name(id).to_string()))
+                    .child(div().w(px(76.)).flex_shrink_0().text_right().text_color(p.text_secondary).child(format::size(t.size(id))))
+                    .child(div().w(px(96.)).flex_shrink_0().text_right().text_color(p.accent).child(format!("−{}", format::size(win))))
+                    .child(
+                        div()
+                            .id(("sv-go", i))
+                            .h(px(24.))
+                            .px_2()
+                            .flex()
+                            .flex_shrink_0()
+                            .items_center()
+                            .rounded(theme::RADIUS_SM)
+                            .text_xs()
+                            .text_color(p.text)
+                            .bg(p.hover)
+                            .border_1()
+                            .border_color(p.border)
+                            .hover(|st| st.bg(p.pressed))
+                            // (the row under it opens the folder: this click is the button's alone)
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(move |_, _, window, cx| {
+                                cx.stop_propagation();
+                                crate::shrink::start(vec![path.clone()], window, cx)
+                            }))
+                            .child(t!("Daha küçük yap…")),
+                    ),
+            );
+        }
+        v_flex().size_full().child(head).child(list).into_any_element()
     }
 }
 

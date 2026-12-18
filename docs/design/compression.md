@@ -124,8 +124,12 @@ DS Explorer already has most of it. Ideas not in the code yet:
 - Left out on purpose: PNG (our converter has no lossless WebP, and a lossy one would change screenshots), MP3/M4A (lossy
   already), lossless JPEG XL (needs libjxl: ask first).
 
+- **D, Space saver.** Disk usage has a third tab, "Space saver" (`crates/rf-app/src/disk_saver.rs`). For the folder shown, it
+  gives about how much Make smaller would win, by kind, then its children with the most to win first, each with "Make smaller…".
+  It's counted from the tree the page already has, on a background thread; the disk isn't read again.
+
 ## Still to decide
 
-- C and D, and in what order.
+- The rest of C and D (zstd-in-zip, smart folders, secure delete, send to phone), and in what order.
 - B's photo choice: lossless JPEG XL needs libjxl (a C++ library, new dependency), or keep to WebP/AVIF, which we already have.
 - Whether "Make smaller" is free or one of the paid features (docs/design/license.md).

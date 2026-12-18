@@ -3427,4 +3427,11 @@ pub const EN: &[(&str, &str)] = &[
     ("Bunların çoğu video, fotoğraf, müzik ya da arşiv. Kendi biçimleri onları zaten sıkıştırmış: bir arşiv onları küçültemez, aşağı yukarı aynı boyutta olur.", "Most of these are videos, photos, music or archives. Their own formats have compressed them already: an archive cannot make them smaller, it comes out about the same size."),
     ("Daha küçük yap onları gerçekten küçültür: videolar genelde %80 ile %90 daha küçük olur, görünüşleri aynı kalır. Asıl dosyalara dokunulmaz.", "Make smaller really makes them smaller: videos usually get 80 to 90% smaller and look the same. The originals are not touched."),
     ("Yine de sıkıştır", "Compress anyway"),
+    // Disk usage › Space saver (crate::disk_saver)
+    ("Yer kazan", "Space saver"),
+    ("Burada küçülecek bir şey yok", "Nothing here gets smaller"),
+    ("Videolar, JPEG fotoğraflar, BMP ve TIFF resimler ve WAV sesler küçültülebilir: bu klasörde hiçbiri yok.", "Videos, JPEG photos, BMP and TIFF pictures and WAV sound can be made smaller: this folder has none."),
+    ("Yaklaşık {size} kazanılabilir", "About {size} could be saved"),
+    ("Küçük kopyalar asılların yanına yapılır, asıllara dokunulmaz. Yer, kopyaları kontrol edip asılları sildiğinizde açılır.", "The small copies are made next to the originals, which are not touched. The space is freed once you have checked the copies and deleted the originals."),
+    ("Bu klasörü küçült…", "Make this folder smaller…"),
 ];
