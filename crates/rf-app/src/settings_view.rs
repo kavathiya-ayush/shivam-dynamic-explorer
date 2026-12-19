@@ -7705,6 +7705,8 @@ mod placement_tests {
             (G::Files, Sub::FilesView),
             (G::Preview, Sub::FilesPreview),
             (G::Home, Sub::AppearanceHome),
+            // the background image and the window and menu material, on a page of their own (the owner, 2026-12-19)
+            (G::Background, Sub::AppearanceBackground),
         ];
         assert_eq!(want.len(), G::ALL.len());
         for (g, sub) in want {
