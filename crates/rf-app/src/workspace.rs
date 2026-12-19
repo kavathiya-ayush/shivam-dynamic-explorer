@@ -7019,10 +7019,16 @@ impl Workspace {
                     log::warn!("sidebar: {letter}: could not be removed safely: {r:?} (still there: {still})");
                     crate::log_drive_holders(letter);
                     // (what Windows said about the refusal, when it said something: who holds the disk)
-                    let why = match &r {
+                    let mut why = match &r {
                         Some(Err(e)) => format!("\n{e}"),
                         _ => String::new(),
                     };
+                    // a copy that still runs is the most common holder, and the one DS Explorer knows of itself (the owner,
+                    // 2026-12-19: say so instead of Windows' vague "in use")
+                    if crate::status_center::running_count(cx) > 0 {
+                        why.push_str("\n\n");
+                        why.push_str(t!("DS Explorer'da bir işlem hâlâ sürüyor (kopyalama ya da taşıma olabilir): bitmesini bekleyin, sonra yeniden çıkarın."));
+                    }
                     crate::prompt::notice(crate::i18n::t("Güvenle çıkar"), format!("{}{why}", crate::i18n::t("Kullanımda: açık dosyaları kapatıp yeniden deneyin")), window, cx);
                 }
             });
@@ -10374,6 +10380,12 @@ impl Render for Workspace {
             // action, the dialog's modal loop handed our windows their messages while the app was borrowed, and the app closed
             // (issue 46: "Clicking on map network drive crashes and closes the explorer window").
             .on_action(cx.listener(|_, _: &RestartApp, _, cx| crate::restart(cx)))
+            .on_action(cx.listener(|_, _: &UndoHistory, window, cx| crate::undo::show_history(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenCleaner, window, cx| {
+                crate::settings_view::open_page(crate::settings_view::Page::Cleaner, cx);
+                this.navigate(rf_core::Location::Settings, window, cx);
+            }))
+            .on_action(cx.listener(|_, _: &ShowWelcome, window, cx| crate::welcome::tour(window.window_handle(), cx)))
             .on_action(cx.listener(|this, _: &SaveSession, window, cx| this.save_named_session(window, cx)))
             .on_action(cx.listener(|_, _: &MapNetworkDrive, window, _| {
                 let owner = Self::hwnd(window).unwrap_or(0);

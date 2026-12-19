@@ -49,6 +49,7 @@ pub enum Sub {
     FilesCopy,
     FilesArchives,
     FilesSizes,
+    Cleaner,
     FilesPreview,
     Tags,
     Aliases,
@@ -125,7 +126,7 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order of its category's cards.
-pub static SUBS: [SubInfo; 47] = [
+pub static SUBS: [SubInfo; 48] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
     s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Açılışta ne açılır, Windows ile başlatma, arka planda çalışma", true),
     s(Sub::GeneralOps, Cat::General, L::ListChecks, "İşlemler ve bildirimler", "Kopyalama ilerlemesi, bitince bildirim ve ses", true),
@@ -145,6 +146,7 @@ pub static SUBS: [SubInfo; 47] = [
     s(Sub::FilesCopy, Cat::Files, L::Copy, "Kopyalama ve taşıma", "Sürükle-bırak, kopyalama hızı ve doğrulama", true),
     s(Sub::FilesArchives, Cat::Files, L::FileArchive, "Arşivler", "Arşivleri açma, sıkıştırma ve çıkarma", true),
     s(Sub::FilesSizes, Cat::Files, L::HardDrive, "Klasör boyutları", "Klasörlerin toplam boyutu, ağ sürücüleri, Everything", true),
+    s(Sub::Cleaner, Cat::Files, L::Sparkles, "Yer temizleyici", "Geçici dosyalar, Prefetch ve Geri Dönüşüm Kutusu tek tıkla", true),
     s(Sub::FilesPreview, Cat::Files, L::PanelRight, "Önizleme paneli", "Yeri ve gösterdiği bilgiler", true),
     s(Sub::Tags, Cat::Files, L::Tag, "Etiketler", "Etiketlerin adları ve renkleri", true),
     s(Sub::Aliases, Cat::Files, L::Bookmark, "Takma adlar", "Klasörlere kısa adlar", true),
@@ -241,6 +243,7 @@ pub fn from_old(page: Page) -> Place {
         Page::Advanced => Sub::Performance,
         Page::Speed => Sub::Speed,
         Page::Organizer => Sub::Organizer,
+        Page::Cleaner => Sub::Cleaner,
         Page::About => Sub::About,
     })
 }
@@ -311,6 +314,7 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::FilesCopy => "copy",
         Sub::FilesArchives => "archives",
         Sub::FilesSizes => "sizes",
+        Sub::Cleaner => "cleaner",
         Sub::FilesPreview => "preview",
         Sub::Tags => "tags",
         Sub::Aliases => "aliases",

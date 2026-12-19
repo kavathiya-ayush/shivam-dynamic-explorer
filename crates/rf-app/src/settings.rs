@@ -1082,6 +1082,9 @@ pub struct Settings {
     pub tips_done: Vec<String>,
     pub tips_waiting: Vec<String>,
     pub tip_answered_ms: i64,
+    /// The welcome tour was shown (or skipped), and the version whose "What's new" was shown last (`crate::welcome`).
+    pub welcome_done: bool,
+    pub whats_new_seen: Option<String>,
     /// The one-time move from "details" to "adaptive" (0.3.3) has been made.
     pub adaptive_offered: bool,
     /// The one-time turn of "run in the background" to on for a file from before 1.2.0 (`migrate`) has been looked at.
@@ -2031,6 +2034,8 @@ impl Default for Settings {
             tips_off: false,
             tips_done: Vec::new(),
             tips_waiting: Vec::new(),
+            welcome_done: false,
+            whats_new_seen: None,
             tip_answered_ms: 0,
             adaptive_offered: false,
             background_offered: false,
@@ -2939,6 +2944,8 @@ impl Settings {
             quick_setup_clicked: o.quick_setup_clicked,
             tips_done: o.tips_done,
             tips_waiting: o.tips_waiting,
+            welcome_done: o.welcome_done,
+            whats_new_seen: o.whats_new_seen,
             tip_answered_ms: o.tip_answered_ms,
             adaptive_offered: o.adaptive_offered,
             background_offered: o.background_offered,

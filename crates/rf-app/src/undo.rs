@@ -25,6 +25,8 @@ pub enum UndoOp {
 }
 
 static STACK: Mutex<Vec<UndoOp>> = Mutex::new(Vec::new());
+/// When each record of `STACK` was made, in the same order (for the history list's "2 min ago"; the owner, 2026-12-19).
+static WHEN: Mutex<Vec<std::time::SystemTime>> = Mutex::new(Vec::new());
 static REDO: Mutex<Vec<UndoOp>> = Mutex::new(Vec::new());
 const MAX: usize = 50;
 
@@ -32,9 +34,15 @@ const MAX: usize = 50;
 pub fn push(op: UndoOp) {
     REDO.lock().clear();
     let mut s = STACK.lock();
+    let mut w = WHEN.lock();
     s.push(op);
+    w.push(std::time::SystemTime::now());
     if s.len() > MAX {
         s.remove(0);
+    }
+    // (kept as long as the stack: older records of an older shape fall off the front)
+    while w.len() > s.len() {
+        w.remove(0);
     }
 }
 
@@ -59,6 +67,7 @@ pub fn next_labels() -> (Option<&'static str>, Option<&'static str>) {
 /// Reverses the most recent operation (in the background, through the Status Center).
 pub fn undo(cx: &mut App) {
     let Some(op) = STACK.lock().pop() else { return };
+    WHEN.lock().pop();
     undo_op(op, cx);
 }
 
@@ -104,6 +113,12 @@ pub fn forget_organized(token: u64) -> bool {
     let op = {
         let mut s = STACK.lock();
         let at = s.iter().rposition(|op| matches!(op, UndoOp::Organized { rec } if rec.token == token));
+        if let Some(i) = at {
+            let mut w = WHEN.lock();
+            if i < w.len() {
+                w.remove(i);
+            }
+        }
         at.map(|i| s.remove(i))
     };
     match op {
@@ -175,6 +190,7 @@ pub fn redo(cx: &mut App) {
     let Some(op) = REDO.lock().pop() else { return };
     // it becomes undoable again
     STACK.lock().push(op.clone());
+    WHEN.lock().push(std::time::SystemTime::now());
     match op {
         UndoOp::Renamed { from, to } => {
             let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -203,4 +219,82 @@ pub fn redo(cx: &mut App) {
         }
         UndoOp::Organized { rec } => crate::organizer::redo_run(rec, cx),
     }
+}
+
+// ---------- the history list (the owner, 2026-12-19: "Moved 32 files to D:\\Photos, 2 min ago, Undo") ----------
+
+/// What a record did, in a few words: the items and where.
+fn detail(op: &UndoOp) -> String {
+    let name = |p: &std::path::Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string());
+    let folder = |p: Option<&std::path::Path>| p.and_then(|p| p.parent()).map(|d| d.display().to_string()).unwrap_or_default();
+    match op {
+        UndoOp::Renamed { from, to } => format!("{} → {}", name(from), name(to)),
+        UndoOp::Created { path } => format!("{} · {}", name(path), folder(Some(path))),
+        UndoOp::CreatedAll { paths } => format!("{} · {}", crate::i18n::items(paths.len()), folder(paths.first().map(PathBuf::as_path))),
+        UndoOp::Transferred { pairs, .. } => format!("{} → {}", crate::i18n::items(pairs.len()), folder(pairs.first().map(|(_, d)| d.as_path()))),
+        UndoOp::Recycled { pairs } => format!("{} · {}", crate::i18n::items(pairs.len()), folder(pairs.first().map(|(o, _)| o.as_path()))),
+        UndoOp::Flattened { dir, .. } => dir.display().to_string(),
+        UndoOp::Organized { .. } => String::new(),
+    }
+}
+
+/// "just now", "5 min ago", "2 h ago", or the date.
+fn ago(at: std::time::SystemTime) -> String {
+    let secs = at.elapsed().map(|d| d.as_secs()).unwrap_or(0);
+    match secs {
+        0..60 => t!("az önce").to_string(),
+        60..3600 => format!("{} {}", secs / 60, t!("dk önce")),
+        3600..86_400 => format!("{} {}", secs / 3600, t!("sa önce")),
+        _ => chrono::DateTime::<chrono::Local>::from(at).format("%Y-%m-%d %H:%M").to_string(),
+    }
+}
+
+/// The most rows the list shows.
+const SHOWN: usize = 25;
+
+/// The list of what Ctrl+Z can undo, newest first, with a button that undoes the newest (the command palette's "Undo history").
+pub fn show_history(window: &mut Window, cx: &mut App) {
+    let rows: Vec<(gpui_kit::assets::IconName, SharedString, SharedString)> = {
+        let s = STACK.lock();
+        let w = WHEN.lock();
+        // (WHEN may be shorter than STACK only if a record came in before it existed: such a row has no time)
+        let off = s.len().saturating_sub(w.len());
+        s.iter()
+            .enumerate()
+            .rev()
+            .take(SHOWN)
+            .map(|(i, op)| {
+                let when = i.checked_sub(off).and_then(|j| w.get(j)).map(|t| ago(*t)).unwrap_or_default();
+                let text = match detail(op) {
+                    d if d.is_empty() => label(op).to_string(),
+                    d => format!("{}: {d}", label(op)),
+                };
+                (gpui_kit::assets::IconName::Undo2, SharedString::from(text), SharedString::from(when))
+            })
+            .collect()
+    };
+    if rows.is_empty() {
+        crate::prompt::notice(t!("Geri alma geçmişi"), t!("Henüz geri alınacak bir işlem yok. Kopyalama, taşıma, silme ve yeniden adlandırma burada listelenir.").to_string(), window, cx);
+        return;
+    }
+    let count = format!("{} {}", rows.len(), t!("işlem geri alınabilir"));
+    let rich = crate::prompt::Rich {
+        symbol: gpui_kit::assets::IconName::Undo2,
+        item: (gpui_kit::assets::IconName::Undo2, SharedString::from(count), None),
+        list: Some((SharedString::from(t!("En yeni en üstte")), rows)),
+    };
+    let rx = crate::prompt::pick_rich(
+        t!("Geri alma geçmişi"),
+        t!("Geri al en son işlemi geri alır. Daha eskilerine inmek için yeniden basın (ya da Ctrl+Z).").to_string(),
+        Some(rich),
+        vec![(SharedString::from(t!("En sonuncuyu geri al")), crate::prompt::Kind::Primary), (SharedString::from(t!("Kapat")), crate::prompt::Kind::Normal)],
+        window,
+        cx,
+    );
+    cx.spawn(async move |cx| {
+        if rx.await == Ok(0) {
+            let _ = cx.update(|cx| undo(cx));
+        }
+    })
+    .detach();
 }

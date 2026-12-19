@@ -20,6 +20,8 @@ mod cut_marks;
 pub mod bench;
 mod fast_start;
 mod bench_view;
+mod cleaner;
+mod welcome;
 mod brand;
 mod settings_transfer;
 mod donate;
@@ -854,6 +856,12 @@ pub fn main() {
         let rest: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(rf_win::desktop::shared_delete::helper_main(&rest));
     }
+    // `--clean-system <report> <places>...`: the elevated copy of the space cleaner, for Windows' own temporary folder and Prefetch
+    // (see rf_win::cleanup), and nothing else
+    if std::env::args().nth(1).as_deref() == Some(rf_win::cleanup::ARG) {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(rf_win::cleanup::helper_main(&rest));
+    }
     start_mark("main");
     shell::timing::mark("main");
     wait_for_the_old_one();
@@ -1468,6 +1476,10 @@ pub fn main() {
         profile::start(cx);
         // the license: the first start written down, the lease renewed (in the background; nothing while licenses are not in force)
         license::start(cx);
+        // the welcome tour at a first start, "What's new" after an update (crate::welcome)
+        if !bar_preview {
+            welcome::start(cx);
+        }
         // add-on updates: looked for in the background, offered in the status bar (or installed, when the user wants that)
         if !bar_preview {
             addons_page::start_checks(cx);

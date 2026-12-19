@@ -293,6 +293,50 @@ pub fn starter_rule() -> Rule {
     }
 }
 
+/// "Organise Downloads" (the owner, 2026-12-19): one rule per kind of file in Downloads, each to its own Windows folder: pictures to
+/// Pictures, videos to Videos, music to Music, documents (PDFs among them) to Documents, and installers and archives to a
+/// "Programs" folder inside Downloads. Off by itself (`auto` false): run with a preview, and undone in one step like any run.
+pub fn downloads_rules() -> Vec<Rule> {
+    use rf_core::organize::{Action, Condition};
+    let home_join = |name: &str| home().map(|h| h.join(name)).unwrap_or_default();
+    let downloads = dirs::download_dir().unwrap_or_else(|| home_join("Downloads"));
+    let to = |name: String, kinds: Vec<FileKind>, folder: PathBuf| Rule {
+        name,
+        folder: downloads.clone(),
+        conditions: vec![Condition::Kind { kinds }],
+        action: Action::MoveTo { folder },
+        ..Rule::default()
+    };
+    vec![
+        to(t!("İndirilenler: resimler Resimler'e").to_string(), vec![FileKind::Image], dirs::picture_dir().unwrap_or_else(|| home_join("Pictures"))),
+        to(t!("İndirilenler: videolar Videolar'a").to_string(), vec![FileKind::Video], dirs::video_dir().unwrap_or_else(|| home_join("Videos"))),
+        to(t!("İndirilenler: müzik Müzik'e").to_string(), vec![FileKind::Audio], dirs::audio_dir().unwrap_or_else(|| home_join("Music"))),
+        to(t!("İndirilenler: belgeler Belgeler'e").to_string(), vec![FileKind::Document], dirs::document_dir().unwrap_or_else(|| home_join("Documents"))),
+        // (relative: a folder inside Downloads itself)
+        to(t!("İndirilenler: kurulumlar ve arşivler Programlar'a").to_string(), vec![FileKind::Program, FileKind::Archive], PathBuf::from("Programs")),
+    ]
+}
+
+/// The organizer page's "Organise Downloads": the rules above are added the first time (Downloads had none), then the folder's
+/// preview opens (Apply / Cancel), as "Organise this folder" does.
+pub fn organize_downloads(window: &mut Window, cx: &mut App) {
+    ensure(cx);
+    let rules = downloads_rules();
+    let Some(dir) = rules.first().map(|r| r.folder.clone()).filter(|d| d.is_dir()) else {
+        crate::prompt::notice(t!("İndirilenler bulunamadı"), t!("Windows'un İndirilenler klasörü bu bilgisayarda bulunamadı.").to_string(), window, cx);
+        return;
+    };
+    let key = norm(&dir);
+    if !cx.global::<Organizer>().file.rules.iter().any(|r| norm(&r.folder) == key) {
+        update(cx, |f| {
+            for r in rules {
+                f.add(r);
+            }
+        });
+    }
+    organize_folder(dir, window, cx);
+}
+
 /// The enabled rules of one folder (the rules that decide among themselves, first one wins).
 pub fn rules_of_folder(file: &RulesFile, dir: &Path) -> Vec<Rule> {
     let d = norm(dir);

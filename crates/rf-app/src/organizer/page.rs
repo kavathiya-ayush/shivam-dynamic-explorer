@@ -149,6 +149,13 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Açıkken, \"kendiliğinden çalıştır\" seçili kuralların klasörleri izlenir; yeni gelen dosyalar 3 saniye durulduktan sonra önizleme gösterilmeden taşınır, yeniden adlandırılır ya da Geri Dönüşüm Kutusu'na gönderilir. Kapalıyken hiçbir şey izlenmez ve çalışmaz.")),
         switch("org-auto", p, auto_on, move |_, cx| super::update(cx, |f| f.auto_enabled = !auto_on)),
     ));
+    out.push(card(
+        p,
+        L::Download,
+        t!("İndirilenleri düzenle"),
+        Some(t!("Tek tıkla: resimler Resimler'e, videolar Videolar'a, müzik Müzik'e, belgeler ve PDF'ler Belgeler'e, kurulumlar ve arşivler İndirilenler\\Programlar'a. Önce önizleme gösterilir; her şey tek hamlede geri alınabilir. Kurallar aşağıda listelenir, isterseniz değiştirin ya da kendiliğinden çalıştırın.")),
+        button("org-downloads", p, t!("Düzenle"), |window, cx| super::organize_downloads(window, cx)),
+    ));
     out.push(section(p, t!("Kurallar")));
     out.push(
         shell(p)
