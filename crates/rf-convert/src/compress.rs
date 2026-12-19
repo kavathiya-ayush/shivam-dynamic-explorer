@@ -37,11 +37,14 @@ pub struct CompressOptions {
     /// The most bytes the result may have; the quality (and, when it must, the size) is found to fit.
     pub target_bytes: Option<u64>,
     pub metadata: Metadata,
+    /// The box the result must fit in, width and height (0: no limit that way), the picture's sides kept in proportion; asked
+    /// for by "Custom size" (the owner, 2026-12-19). A smaller picture is left its size.
+    pub fit: Option<(u32, u32)>,
 }
 
 impl Default for CompressOptions {
     fn default() -> Self {
-        Self { level: Level::Balanced, format: None, max_side: None, target_bytes: None, metadata: Metadata::Remove }
+        Self { level: Level::Balanced, format: None, max_side: None, target_bytes: None, metadata: Metadata::Remove, fit: None }
     }
 }
 
@@ -89,11 +92,56 @@ fn sized(picture: Picture<'_>, side: u32) -> anyhow::Result<Option<(u32, u32, Ve
     Ok(Some((w, h, image::imageops::resize(&src, w, h, image::imageops::FilterType::CatmullRom).into_raw())))
 }
 
+/// The longest side a `width` x `height` picture has once it fits in `fit` (0 on a side: no limit there); `None` without a box.
+pub fn fit_side(width: u32, height: u32, fit: Option<(u32, u32)>) -> Option<u32> {
+    let (fw, fh) = fit?;
+    let ratio = |limit: u32, have: u32| if limit == 0 || have == 0 { 1.0 } else { limit as f64 / have as f64 };
+    let scale = ratio(fw, width).min(ratio(fh, height)).min(1.0);
+    Some(((width.max(height) as f64 * scale).round() as u32).max(1))
+}
+
+/// A size the user typed: "500", "500 KB", "1.5 MB", "800k" (a bare number is kilobytes). `None` when it is no size.
+pub fn parse_size(text: &str) -> Option<u64> {
+    let t = text.trim().to_ascii_lowercase().replace(',', ".");
+    let split = t.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(t.len());
+    let (num, unit) = t.split_at(split);
+    let n: f64 = num.parse().ok().filter(|n: &f64| *n > 0.0)?;
+    let mul = match unit.trim() {
+        "" | "k" | "kb" | "kib" => 1024.0,
+        "m" | "mb" | "mib" => 1024.0 * 1024.0,
+        "b" | "byte" | "bytes" => 1.0,
+        _ => return None,
+    };
+    let bytes = (n * mul).round() as u64;
+    (bytes >= 1024).then_some(bytes)
+}
+
+/// A box the user typed: "1920x1080", "1920 × 1080", "1920*1080", "1920" (width only), "x1080" (height only). `Some(None)` for
+/// nothing typed (the size stays), `None` when it cannot be read.
+pub fn parse_box(text: &str) -> Option<Option<(u32, u32)>> {
+    let t = text.trim().to_ascii_lowercase().replace(['×', '*', 'X'], "x").replace("px", "");
+    if t.is_empty() {
+        return Some(None);
+    }
+    let side = |s: &str| -> Option<u32> {
+        let s = s.trim();
+        if s.is_empty() { Some(0) } else { s.parse::<u32>().ok().filter(|v| (16..=65_000).contains(v)) }
+    };
+    let (w, h) = match t.split_once('x') {
+        Some((w, h)) => (side(w)?, side(h)?),
+        None => (side(&t)?, 0),
+    };
+    (w > 0 || h > 0).then_some(Some((w, h)))
+}
+
 /// `picture` compressed as `format` by `options`; `exif` is the source's note made ready (`prepare_exif`), for the formats that hold one.
 pub fn compress(picture: Picture<'_>, format: PictureFormat, options: &CompressOptions, exif: Option<&[u8]>) -> anyhow::Result<Vec<u8>> {
     picture.check()?;
     let long = picture.width.max(picture.height);
     let mut side = options.max_side.map_or(long, |m| m.clamp(1, long));
+    if let Some(box_side) = fit_side(picture.width, picture.height, options.fit) {
+        side = side.min(box_side);
+    }
     let mut smallest: Option<Vec<u8>>;
     loop {
         // (made the size once, then encoded at as many qualities as it takes)
@@ -143,7 +191,39 @@ pub fn compress(picture: Picture<'_>, format: PictureFormat, options: &CompressO
 
 #[cfg(test)]
 mod tests {
-    use super::{CompressOptions, Level, compress, format_for};
+    use super::{CompressOptions, Level, compress, fit_side, format_for};
+
+    #[test]
+    fn typed_sizes_and_boxes_are_read() {
+        use super::{parse_box, parse_size};
+        assert_eq!(parse_size("500"), Some(500 * 1024));
+        assert_eq!(parse_size(" 500 KB "), Some(500 * 1024));
+        assert_eq!(parse_size("1.5 MB"), Some(1536 * 1024));
+        assert_eq!(parse_size("2,5mb"), Some(2560 * 1024));
+        assert_eq!(parse_size("800k"), Some(800 * 1024));
+        assert_eq!(parse_size(""), None);
+        assert_eq!(parse_size("abc"), None);
+        assert_eq!(parse_size("0"), None);
+        assert_eq!(parse_box(""), Some(None));
+        assert_eq!(parse_box("1920x1080"), Some(Some((1920, 1080))));
+        assert_eq!(parse_box("1920 × 1080"), Some(Some((1920, 1080))));
+        assert_eq!(parse_box("1280"), Some(Some((1280, 0))));
+        assert_eq!(parse_box("x720"), Some(Some((0, 720))));
+        assert_eq!(parse_box("800px"), Some(Some((800, 0))));
+        assert_eq!(parse_box("big"), None);
+        assert_eq!(parse_box("5x5"), None);
+    }
+
+    #[test]
+    fn a_box_keeps_the_sides_in_proportion() {
+        assert_eq!(fit_side(4000, 2000, None), None);
+        assert_eq!(fit_side(4000, 2000, Some((1000, 0))), Some(1000));
+        assert_eq!(fit_side(4000, 2000, Some((0, 500))), Some(1000));
+        assert_eq!(fit_side(4000, 2000, Some((1920, 1080))), Some(1920));
+        assert_eq!(fit_side(2000, 4000, Some((1920, 1080))), Some(1080));
+        // a picture smaller than the box keeps its size
+        assert_eq!(fit_side(800, 600, Some((1920, 1080))), Some(800));
+    }
     use crate::{Picture, PictureFormat};
 
     /// A noisy picture (noise compresses badly, as a photo does).

@@ -18,6 +18,7 @@ pub enum Cat {
     Appearance,
     Tabs,
     Files,
+    Tools,
     ContextMenu,
     Input,
     Search,
@@ -36,6 +37,7 @@ pub enum Sub {
     GeneralBackup,
     GeneralSeasonal,
     AppearanceTheme,
+    AppearanceBackground,
     AppearanceWindow,
     AppearanceBars,
     AppearanceSidebar,
@@ -73,6 +75,7 @@ pub enum Sub {
     Addons,
     Ferry,
     Organizer,
+    Privacy,
     Performance,
     Admin,
     Developer,
@@ -82,11 +85,14 @@ pub enum Sub {
 }
 
 /// The categories, in the order of the list: icon and name.
-pub const CATS: [(Cat, L, &str); 12] = [
+pub const CATS: [(Cat, L, &str); 13] = [
     (Cat::General, L::Settings, "Genel"),
     (Cat::Appearance, L::Palette, "Görünüm"),
     (Cat::Tabs, L::PanelTop, "Sekmeler"),
     (Cat::Files, L::Folder, "Dosyalar"),
+    // the owner, 2026-12-19: things one does (clean, back up, lock, organise, measure) apart from how files are shown, which had
+    // made Files a list of fifteen cards
+    (Cat::Tools, L::Hammer, "Araçlar"),
     (Cat::ContextMenu, L::Menu, "Sağ tık menüsü"),
     (Cat::Input, L::Keyboard, "Klavye ve fare"),
     (Cat::Search, L::Search, "Arama"),
@@ -127,13 +133,15 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order of its category's cards.
-pub static SUBS: [SubInfo; 49] = [
+pub static SUBS: [SubInfo; 51] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
     s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Açılışta ne açılır, Windows ile başlatma, arka planda çalışma", true),
     s(Sub::GeneralOps, Cat::General, L::ListChecks, "İşlemler ve bildirimler", "Kopyalama ilerlemesi, bitince bildirim ve ses", true),
     s(Sub::GeneralBackup, Cat::General, L::Archive, "Ayarları yedekle", "Ayarları dışa ve içe aktarma, ayar dosyası", true),
     s(Sub::GeneralSeasonal, Cat::General, L::Snowflake, "Sezonsal", "Yılbaşı gibi dönemlerin süsleri", true),
-    s(Sub::AppearanceTheme, Cat::Appearance, L::Palette, "Tema ve renkler", "Açık ve koyu tema, arka plan, simge teması, yazı tipi", true),
+    s(Sub::AppearanceTheme, Cat::Appearance, L::Palette, "Tema ve renkler", "Açık ve koyu tema, vurgu rengi, simge teması, yazı tipi", true),
+    // (its own page, the owner, 2026-12-19: the background picture was not found among the theme's fifteen cards)
+    s(Sub::AppearanceBackground, Cat::Appearance, L::Wallpaper, "Arka plan resmi ve malzeme", "Arka plan resmi, pencere ve menü malzemesi (Mica, Akrilik)", true),
     s(Sub::AppearanceWindow, Cat::Appearance, L::AppWindow, "Pencere", "Animasyonlar, menüler, Dosya Gezgini görünümü, durum çubuğu", true),
     s(Sub::AppearanceBars, Cat::Appearance, L::PanelTop, "Araç ve adres çubuğu", "Araç çubuğunun düğmeleri ve sırası, adres çubuğu", true),
     s(Sub::AppearanceSidebar, Cat::Appearance, L::PanelLeft, "Kenar çubuğu", "Bölümler, sürücüler, klasör ağacı, satır yoğunluğu", true),
@@ -147,12 +155,15 @@ pub static SUBS: [SubInfo; 49] = [
     s(Sub::FilesCopy, Cat::Files, L::Copy, "Kopyalama ve taşıma", "Sürükle-bırak, kopyalama hızı ve doğrulama", true),
     s(Sub::FilesArchives, Cat::Files, L::FileArchive, "Arşivler", "Arşivleri açma, sıkıştırma ve çıkarma", true),
     s(Sub::FilesSizes, Cat::Files, L::HardDrive, "Klasör boyutları", "Klasörlerin toplam boyutu, ağ sürücüleri, Everything", true),
-    s(Sub::Cleaner, Cat::Files, L::Sparkles, "Yer temizleyici", "Geçici dosyalar, Prefetch ve Geri Dönüşüm Kutusu tek tıkla", true),
-    s(Sub::Backups, Cat::Files, L::FolderSync, "Klasör yedekleri", "Klasörleri başka bir sürücüye yedekleme", true),
     s(Sub::FilesPreview, Cat::Files, L::PanelRight, "Önizleme paneli", "Yeri ve gösterdiği bilgiler", true),
     s(Sub::Tags, Cat::Files, L::Tag, "Etiketler", "Etiketlerin adları ve renkleri", true),
     s(Sub::Aliases, Cat::Files, L::Bookmark, "Takma adlar", "Klasörlere kısa adlar", true),
     s(Sub::FileTypes, Cat::Files, L::FileType, "Dosya türleri", "Hangi dosyanın hangi programla açılacağı", true),
+    s(Sub::Cleaner, Cat::Tools, L::Sparkles, "Yer temizleyici", "Geçici dosyalar, Prefetch ve Geri Dönüşüm Kutusu tek tıkla", true),
+    s(Sub::Backups, Cat::Tools, L::FolderSync, "Klasör yedekleri", "Klasörleri başka bir sürücüye yedekleme, her gün ya da sürücü takılınca", true),
+    s(Sub::Privacy, Cat::Tools, L::Lock, "Gizlilik ve kilitler", "Parolayla kilitlenen dosya ve klasörler, sürücüler için BitLocker", true),
+    s(Sub::Organizer, Cat::Tools, L::WandSparkles, "Dosya düzenleyici", "Klasörleri kurallarla düzenleme", true),
+    s(Sub::Speed, Cat::Tools, L::Gauge, "Hız testi", "DS Explorer'ın hızını bu bilgisayarda ölçme", true),
     s(Sub::ContextMenu, Cat::ContextMenu, L::Menu, "Sağ tık menüsü", "Menüdeki komutlar ve menünün davranışı", true),
     s(Sub::Shortcuts, Cat::Input, L::Keyboard, "Kısayollar", "Klavye kısayolları, komut paleti", true),
     s(Sub::Scrolling, Cat::Input, L::Mouse, "Kaydırma ve fare", "Akıcı kaydırma", true),
@@ -172,12 +183,10 @@ pub static SUBS: [SubInfo; 49] = [
     s(Sub::LookTypes, Cat::Look, L::FileType, "Önizlenecek dosyalar", "Hangi dosyaların önizleneceği", true),
     s(Sub::Addons, Cat::Addons, L::Package, "Eklenti mağazası", "Eklentileri ve temaları kurma, kaldırma", true),
     s(Sub::Ferry, Cat::Addons, L::Send, "Ferry", "Yakındaki cihazlara dosya gönderme", true),
-    s(Sub::Organizer, Cat::Addons, L::WandSparkles, "Dosya düzenleyici", "Klasörleri kurallarla düzenleme", true),
     s(Sub::Performance, Cat::Advanced, L::Gauge, "Performans", "Çizim yöntemi, performans bilgisi", true),
     s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "Yönetici izinleri", "Yönetici izni gereken özellikler", true),
     s(Sub::Developer, Cat::Advanced, L::Code, "Geliştirici", "Düzenleyici, Git durumu", true),
     s(Sub::Diagnostics, Cat::Advanced, L::FileText, "Tanılama", "Günlük dosyası, önbellek, betikler", true),
-    s(Sub::Speed, Cat::Advanced, L::Gauge, "Hız testi", "DS Explorer'ın hızını bu bilgisayarda ölçme", true),
     s(Sub::About, Cat::About, L::Info, "Hakkında", "Sürüm, güncellemeler, lisanslar", true),
 ];
 
@@ -247,6 +256,7 @@ pub fn from_old(page: Page) -> Place {
         Page::Organizer => Sub::Organizer,
         Page::Cleaner => Sub::Cleaner,
         Page::Backups => Sub::Backups,
+        Page::Privacy => Sub::Privacy,
         Page::About => Sub::About,
     })
 }
@@ -284,6 +294,7 @@ pub fn arg_of_cat(cat: Cat) -> &'static str {
         Cat::Appearance => "appearance",
         Cat::Tabs => "tabs",
         Cat::Files => "files",
+        Cat::Tools => "tools",
         Cat::ContextMenu => "contextmenu",
         Cat::Input => "input",
         Cat::Search => "search",
@@ -304,6 +315,7 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::GeneralBackup => "backup",
         Sub::GeneralSeasonal => "seasonal",
         Sub::AppearanceTheme => "theme",
+        Sub::AppearanceBackground => "background",
         Sub::AppearanceWindow => "window",
         Sub::AppearanceBars => "bars",
         Sub::AppearanceSidebar => "sidebar",
@@ -341,6 +353,7 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::Addons => "addons",
         Sub::Ferry => "ferry",
         Sub::Organizer => "organizer",
+        Sub::Privacy => "privacy",
         Sub::Performance => "performance",
         Sub::Admin => "admin",
         Sub::Developer => "developer",

@@ -43,10 +43,11 @@ pub enum Page {
     Organizer,
     Cleaner,
     Backups,
+    Privacy,
     About,
 }
 
-const PAGES: [(Page, L, &str); 19] = [
+const PAGES: [(Page, L, &str); 20] = [
     (Page::General, L::Settings, "Genel"),
     (Page::Appearance, L::Palette, "Görünüm"),
     (Page::Dock, L::PanelBottom, "Dock"),
@@ -65,6 +66,7 @@ const PAGES: [(Page, L, &str); 19] = [
     (Page::Organizer, L::WandSparkles, "Dosya düzenleyici"),
     (Page::Cleaner, L::Sparkles, "Yer temizleyici"),
     (Page::Backups, L::FolderSync, "Klasör yedekleri"),
+    (Page::Privacy, L::Lock, "Gizlilik ve kilitler"),
     (Page::About, L::Info, "Hakkında"),
 ];
 
@@ -470,7 +472,7 @@ fn not_searched() {
 const SOURCES: &[(Page, &[Sub])] = &[
     (Page::General, &[Sub::GeneralLanguage, Sub::GeneralStartup, Sub::Tabs, Sub::ContextMenu, Sub::TwinPane, Sub::Scrolling, Sub::HyperMouse, Sub::Shortcuts, Sub::GeneralSeasonal]),
     (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
-    (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
+    (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceBackground, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
     (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::GeneralStartup, Sub::GeneralOps, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::Integration, Sub::Admin, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
     (Page::Look, &[Sub::LookWindow, Sub::LookContent, Sub::LookTypes]),
     (Page::Dock, &[Sub::DockGeneral, Sub::DockLeft, Sub::DockMiddle, Sub::DockRight]),
@@ -557,6 +559,7 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
         Page::Organizer => crate::organizer::page::page(p, cx),
         Page::Cleaner => crate::cleaner::page(p, cx),
         Page::Backups => crate::backup::page(p, cx),
+        Page::Privacy => crate::locker::page(p, cx),
         Page::About => about(p, cx),
     }
 }
@@ -3182,8 +3185,8 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 .children(icon_variant_dropdown(p))
                 .into_any_element(),
         )),
-        (ag(AppearanceGroup::Theme), backdrop_card(p, s)),
-        (ag(AppearanceGroup::Theme), card(
+        (ag(AppearanceGroup::Background), backdrop_card(p, s)),
+        (ag(AppearanceGroup::Background), card(
             p,
             L::Layers,
             t!("Açılır menü malzemesi"),
@@ -3509,7 +3512,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     }
     // HyperGlass look, right under the backdrop card (index 3) while Glass is the material
     if s.backdrop_in_use() == BackdropPref::Glass || crate::glass::forced() {
-        v.insert(3, (ag(AppearanceGroup::Theme), hyperglass_card(p, s, cx)));
+        v.insert(3, (ag(AppearanceGroup::Background), hyperglass_card(p, s, cx)));
     }
     // tint swatches
     let tint = s.tint;
@@ -3518,7 +3521,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(c) => div().size(px(20.)).rounded(px(4.)).bg(rgb(c)).border_1().border_color(p.border).into_any_element(),
         None => div().text_sm().text_color(p.text_secondary).child(t!("Varsayılan")).into_any_element(),
     };
-    v.push((ag(AppearanceGroup::Theme), expander(
+    v.push((ag(AppearanceGroup::Background), expander(
         "tint",
         p,
         L::Paintbrush,
@@ -3564,7 +3567,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let opacity = s.background_opacity;
     let pp = *p;
     let img_desc = img.as_ref().map(|i| i.display().to_string());
-    v.push((ag(AppearanceGroup::Theme), expander(
+    v.push((ag(AppearanceGroup::Background), expander(
         "bgimg",
         p,
         L::Image,
@@ -4160,6 +4163,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AppearanceGroup {
     Theme,
+    Background,
     Text,
     Window,
     Tabs,
@@ -4182,6 +4186,7 @@ impl AppearanceGroup {
     fn sub(self) -> Sub {
         match self {
             Self::Theme | Self::Text => Sub::AppearanceTheme,
+            Self::Background => Sub::AppearanceBackground,
             Self::Window => Sub::AppearanceWindow,
             Self::Tabs => Sub::Tabs,
             Self::Toolbar => Sub::AppearanceBars,
@@ -4192,11 +4197,12 @@ impl AppearanceGroup {
         }
     }
 
-    const ALL: [AppearanceGroup; 9] = [Self::Theme, Self::Text, Self::Window, Self::Tabs, Self::Toolbar, Self::Sidebar, Self::Files, Self::Preview, Self::Home];
+    const ALL: [AppearanceGroup; 10] = [Self::Theme, Self::Background, Self::Text, Self::Window, Self::Tabs, Self::Toolbar, Self::Sidebar, Self::Files, Self::Preview, Self::Home];
 
     fn title(self) -> &'static str {
         match self {
             Self::Theme => t!("Tema"),
+            Self::Background => t!("Arka plan ve malzeme"),
             Self::Text => t!("Yazı"),
             Self::Window => t!("Pencere"),
             Self::Tabs => t!("Sekmeler"),

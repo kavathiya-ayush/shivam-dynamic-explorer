@@ -21,6 +21,7 @@ pub mod bench;
 mod fast_start;
 mod bench_view;
 mod backup;
+mod locker;
 mod cleaner;
 mod welcome;
 mod brand;
@@ -532,6 +533,9 @@ pub(crate) fn activate_main_services(cx: &mut App) {
     shell::keylayer::watch_main(cx);
     // the folder organizer's watchers (only if a rule runs by itself); not in helper processes
     organizer::init(cx);
+    // locked files opened for viewing: copies a crash left are wiped; scheduled folder backups (the owner, 2026-12-19)
+    locker::init(cx);
+    backup::start_schedule(cx);
     // Ferry (off until the user turns it on): only the main process listens
     ferry::init(cx);
     cx.background_spawn(async { crate::admin_helper::check_version() }).detach();
@@ -612,6 +616,9 @@ fn save_and_quit(cx: &mut App) {
     cx.global::<settings::Settings>().clone().save();
     // the search index keeps its place in the change journal (or its changes): the next start
     // then catches up instead of walking the drives; bounded, quitting must not hang on it
+    // opened locked files: changes locked back and the plain copies wiped, before anything else ends (waited for: the user's
+    // changes must not be lost to the process ending)
+    locker::on_quit();
     let (tx, rx) = std::sync::mpsc::channel();
     // DirectLook leaves with dsexplorer unless it has work of its own (issue 440: it stayed, idle, holding 200 MB)
     let look_leaves = !look::config::LookSettings::load().stays_alone();

@@ -7997,6 +7997,11 @@ impl FolderView {
         }
         let Some(path) = self.path_of(ei) else { return };
         let e = &self.entries[ei as usize];
+        // a file locked with a password (`locker`): the password, then a copy opened with its program
+        if !e.is_dir() && !self.picking && rf_core::lock::is_locked(&path) {
+            cx.defer(move |cx| crate::locker::open_locked_anywhere(path, cx));
+            return;
+        }
         // a later part of a split archive opens the whole archive, from its first part when that is listed here too
         let first = crate::archive_view::first_part(&path)
             .filter(|f| f.file_name().and_then(|n| n.to_str()).is_some_and(|n| self.entries.iter().any(|x| *x.name == *n)));
@@ -9830,7 +9835,10 @@ impl FolderView {
         let simple = cx.global::<crate::settings::Settings>().simple();
         // "Clear" (cleared) and an item taken off on its own (removed, issue 2360) both only hide here until the item is used
         // again: nothing of Windows' own recent items is touched.
-        let recent: Vec<places::Recent> = places::recent_without_pub(places.recent.iter().filter(|r| r.used_ms > cleared).cloned().collect(), &removed);
+        // "Today" (the owner, 2026-12-19): only what was opened, downloaded or copied since midnight
+        let today_only = cx.global::<crate::settings::Settings>().home_recent_today;
+        let from = if today_only { cleared.max(start_of_today_ms()) } else { cleared };
+        let recent: Vec<places::Recent> = places::recent_without_pub(places.recent.iter().filter(|r| r.used_ms > from).cloned().collect(), &removed);
         let recent_off = places.recent_off;
         // every tag with how many items carry it
         let tags: Vec<(u32, String, u32, usize)> = {
@@ -10265,7 +10273,8 @@ impl FolderView {
             );
         }
 
-        let has_recent = !recent.is_empty() && shown("recent");
+        // (with "Today" on and nothing today, the heading stays, so that the switch can be turned off again)
+        let has_recent = (!recent.is_empty() || today_only) && shown("recent");
         // an empty list because Windows keeps none: said, with where to switch it on (issue 259)
         let recent_off_note = recent.is_empty() && recent_off && shown("recent");
         let has_devices = has_devices && shown("devices");
@@ -10525,6 +10534,24 @@ impl FolderView {
                         d.child(div().h_2())
                             .child(
                                 h_flex().max_w(px(900.)).justify_between().items_center().child(section(t!("Son kullanılanlar"))).child(
+                                    h_flex().gap_1().child(
+                                    div()
+                                        .id("recent-today")
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded(theme::RADIUS_SM)
+                                        .text_xs()
+                                        .text_color(if today_only { p.accent_text } else { p.text_secondary })
+                                        .when(today_only, |d| d.bg(p.accent))
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(p.hover).text_color(p.text))
+                                        .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Yalnızca bugün açılan, indirilen ve kopyalanan dosyalar")).build(w, cx))
+                                        .child(t!("Bugün"))
+                                        .on_click(cx.listener(move |_, _, _, cx| {
+                                            crate::settings::update(cx, |s| s.home_recent_today = !today_only);
+                                            cx.notify();
+                                        })),
+                                    ).child(
                                     div()
                                         .id("recent-clear")
                                         .px_2()
@@ -10543,6 +10570,7 @@ impl FolderView {
                                             crate::settings::update(cx, |s| s.recent_cleared_ms = now);
                                             cx.notify();
                                         })),
+                                    ),
                                 ),
                             )
                             .child(recent_list)
@@ -10550,6 +10578,12 @@ impl FolderView {
             )
             .into_any_element()
     }
+}
+
+/// Midnight today, local time, in milliseconds since 1970 (Home's "Today").
+fn start_of_today_ms() -> i64 {
+    let midnight = chrono::Local::now().date_naive().and_hms_opt(0, 0, 0).expect("midnight exists");
+    midnight.and_local_timezone(chrono::Local).earliest().map_or(0, |t| t.timestamp_millis())
 }
 
 /// Whether `name` is an unfinished HyperDownload file (`.hdpart`, any case); safe for any UTF-8 name.

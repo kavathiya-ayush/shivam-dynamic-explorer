@@ -79,7 +79,8 @@ pub struct Dup {
     /// Last write time (FILETIME, 100 ns since 1601) when it was read: a file that no longer has it has changed since.
     pub modified: u64,
     /// Other names (hard links) of this very file found by the search; they are not copies and free nothing.
-    pub links: Vec<PathBuf>,
+    pub links: Vec<PathBuf>,    /// The file's own size when it differs from its group's (similar photos are not the same size); 0: the group's.
+    pub size: u64,
 }
 
 /// Files with the same content.
@@ -367,7 +368,7 @@ fn find_in(groups: Vec<Vec<Candidate>>, cancel: &AtomicBool, progress: &Progress
 fn to_group(g: Vec<(Read1, Vec<PathBuf>)>) -> Group {
     Group {
         size: g[0].0.size,
-        files: g.into_iter().map(|(r, links)| Dup { path: r.path, modified: r.modified, links }).collect(),
+        files: g.into_iter().map(|(r, links)| Dup { path: r.path, modified: r.modified, links, size: 0 }).collect(),
     }
 }
 
@@ -377,6 +378,73 @@ pub fn readers_for(root: &Path) -> usize {
     let letter = crate::diskusage::drive_letter(root);
     let penalty = letter.and_then(|l| crate::drives::seek_penalty(Path::new(&format!("{l}:\\"))));
     if penalty == Some(true) { 1 } else { 4 }
+}
+
+/// How far apart (bits of the 64-bit difference hash) two photos may be and still count as similar: a resized, re-saved or slightly
+/// brightened copy is within 5; different photos of the same scene are usually 10 or more apart.
+const SIMILAR_BITS: u32 = 5;
+
+/// Photos under `under` that look alike (the owner, 2026-12-19: "Similar photos"): each picture's thumbnail from Windows (the
+/// thumbnail cache answers most at once) gets a difference hash (`rf_core::similar`), and close hashes make a group. A group's
+/// `size` is its largest file's; each file carries its own size (`Dup::size`), so that freeing and the check before the Recycle Bin
+/// count each file as it is.
+pub fn similar_photos(tree: &DiskTree, under: u32, threads: usize, cancel: &AtomicBool, progress: &Progress) -> Outcome {
+    let mut files = Vec::new();
+    let mut stack = vec![under];
+    while let Some(d) = stack.pop() {
+        if cancel.load(Ordering::Relaxed) {
+            return Outcome { cancelled: true, ..Outcome::default() };
+        }
+        if !tree.is_dir(d) {
+            files.push(d);
+            continue;
+        }
+        for c in tree.children(d) {
+            if tree.is_dir(c) {
+                stack.push(c);
+            } else if tree.size(c) > 0 && rf_core::similar::is_photo(tree.name(c).rsplit('.').next().unwrap_or("")) && tree.name(c).contains('.') {
+                files.push(c);
+            }
+        }
+    }
+    let paths: Vec<PathBuf> = files.iter().map(|&i| tree.path(i)).collect();
+    progress.start(Phase::Whole, paths.len() as u64, 0);
+    let skipped = AtomicU32::new(0);
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build();
+    let hash_one = |p: &PathBuf| -> Option<(PathBuf, u64, u64, u64)> {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        crate::shell::ensure_com();
+        let out = look(p).filter(|(_, _, a)| a & SKIP_ATTRS == 0).and_then(|(size, modified, _)| {
+            let thumb = crate::thumbs::picture_only(p, 64)?;
+            let hash = rf_core::similar::dhash(thumb.width, thumb.height, &thumb.data)?;
+            Some((p.clone(), size, modified, hash))
+        });
+        if out.is_none() {
+            skipped.fetch_add(1, Ordering::Relaxed);
+        }
+        progress.files_done.fetch_add(1, Ordering::Relaxed);
+        out
+    };
+    let hashed: Vec<(PathBuf, u64, u64, u64)> = match pool {
+        Ok(pool) => pool.install(|| paths.par_iter().filter_map(hash_one).collect()),
+        Err(_) => paths.iter().filter_map(hash_one).collect(),
+    };
+    if cancel.load(Ordering::Relaxed) {
+        return Outcome { cancelled: true, ..Outcome::default() };
+    }
+    let hashes: Vec<u64> = hashed.iter().map(|h| h.3).collect();
+    let mut out: Vec<Group> = rf_core::similar::groups(&hashes, SIMILAR_BITS)
+        .into_iter()
+        .map(|g| {
+            let files: Vec<Dup> = g.iter().map(|&i| Dup { path: hashed[i].0.clone(), modified: hashed[i].2, links: Vec::new(), size: hashed[i].1 }).collect();
+            Group { size: files.iter().map(|d| d.size).max().unwrap_or(0), files }
+        })
+        .collect();
+    order(&mut out);
+    progress.phase.store(Phase::Done as u8, Ordering::Relaxed);
+    Outcome { groups: out, skipped: skipped.into_inner(), cancelled: false }
 }
 
 /// A search running in the background. Dropping it (closing the tab, a new search) stops it.
@@ -396,6 +464,18 @@ impl DupScan {
             let threads = readers_for(tree.root_path());
             drop(tree);
             let out = if cancel.load(Ordering::Relaxed) { Outcome { cancelled: true, ..Outcome::default() } } else { find(groups, threads, &cancel, &progress) };
+            *result.lock() = Some(out);
+        });
+        scan
+    }
+
+    /// Searches the photos under `under` in `tree` for ones that look alike ([`similar_photos`]).
+    pub fn start_similar(tree: Arc<DiskTree>, under: u32) -> DupScan {
+        let scan = DupScan { cancel: Arc::default(), progress: Arc::default(), result: Arc::default() };
+        let (cancel, progress, result) = (scan.cancel.clone(), scan.progress.clone(), scan.result.clone());
+        let _ = std::thread::Builder::new().name("rf-similar".into()).spawn(move || {
+            let threads = readers_for(tree.root_path());
+            let out = similar_photos(&tree, under, threads, &cancel, &progress);
             *result.lock() = Some(out);
         });
         scan
@@ -460,7 +540,7 @@ mod tests {
 
     #[test]
     fn the_biggest_waste_comes_first() {
-        let d = |p: &str| Dup { path: p.into(), modified: 0, links: Vec::new() };
+        let d = |p: &str| Dup { path: p.into(), modified: 0, links: Vec::new(), size: 0 };
         let mut g = vec![
             Group { size: 10, files: vec![d("b"), d("a")] },
             Group { size: 4, files: vec![d("x"), d("y"), d("z"), d("w")] },
@@ -528,7 +608,7 @@ mod tests {
 
     #[test]
     fn a_copy_with_other_names_frees_nothing() {
-        let d = |p: &str, links: usize| Dup { path: p.into(), modified: 0, links: vec![PathBuf::from("other"); links] };
+        let d = |p: &str, links: usize| Dup { path: p.into(), modified: 0, links: vec![PathBuf::from("other"); links], size: 0 };
         // three plain copies: two can go
         let g = Group { size: 10, files: vec![d("a", 0), d("b", 0), d("c", 0)] };
         assert_eq!(g.wasted(), 20);

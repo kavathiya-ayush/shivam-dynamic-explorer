@@ -49,13 +49,15 @@ pub struct DupesView {
     /// Copies of these results went to the Recycle Bin (an empty list then says so, not "none found").
     moved: bool,
     _poll: Option<Task<()>>,
+    /// Looking for photos that look alike rather than files with the same content (the owner, 2026-12-19).
+    similar: bool,
 }
 
 impl EventEmitter<DiskEvent> for DupesView {}
 
 impl DupesView {
     pub fn new(parent: WeakEntity<DiskUsageView>) -> Self {
-        Self { parent, state: State::Idle, ticks: Vec::new(), rows: Vec::new(), scroll: UniformListScrollHandle::new(), note: None, checking: false, moved: false, _poll: None }
+        Self { parent, state: State::Idle, ticks: Vec::new(), rows: Vec::new(), scroll: UniformListScrollHandle::new(), note: None, checking: false, moved: false, _poll: None, similar: false }
     }
 
     fn min_bytes(cx: &App) -> u64 {
@@ -63,8 +65,16 @@ impl DupesView {
     }
 
     fn start(&mut self, cx: &mut Context<Self>) {
+        let similar = self.similar;
+        self.start_kind(similar, cx);
+    }
+
+    /// A search for copies, or (`similar`) for photos that look alike.
+    fn start_kind(&mut self, similar: bool, cx: &mut Context<Self>) {
         let Some((tree, under, folder)) = self.parent.upgrade().and_then(|p| p.read(cx).search_target()) else { return };
-        self.state = State::Searching { scan: DupScan::start(tree, under, Self::min_bytes(cx)), folder, started: Instant::now() };
+        self.similar = similar;
+        let scan = if similar { DupScan::start_similar(tree, under) } else { DupScan::start(tree, under, Self::min_bytes(cx)) };
+        self.state = State::Searching { scan, folder, started: Instant::now() };
         self.note = None;
         self.moved = false;
         self.ticks.clear();
@@ -172,7 +182,11 @@ impl DupesView {
             .iter()
             .zip(&self.ticks)
             .flat_map(|(g, t)| {
-                g.files.iter().zip(t).filter(|(_, on)| **on).map(move |(d, _)| (d.path.clone(), g.size, d.modified, if d.links.is_empty() { g.size } else { 0 }))
+                // (a similar photo has its own size: `Dup::size`)
+                g.files.iter().zip(t).filter(|(_, on)| **on).map(move |(d, _)| {
+                    let size = if d.size > 0 { d.size } else { g.size };
+                    (d.path.clone(), size, d.modified, if d.links.is_empty() { size } else { 0 })
+                })
             })
             .collect()
     }
@@ -415,7 +429,13 @@ impl DupesView {
             .child(div().text_xs().text_color(p.text_tertiary).child(size_line))
             .child(div().text_xs().text_color(p.text_tertiary).child(t!("Karşılaştırmak için dosyalar okunur: büyük bir sürücüde bu biraz sürer.")))
             .when_some(self.note.clone(), |d, n| d.child(div().text_xs().text_color(p.text_secondary).child(n)))
-            .child(div().pt_2().child(btn("dup-find", p, t!("Kopyaları bul"), true, true).on_click(cx.listener(|v, _, _, cx| v.start(cx)))))
+            .child(
+                h_flex()
+                    .pt_2()
+                    .gap_2()
+                    .child(btn("dup-find", p, t!("Kopyaları bul"), true, true).on_click(cx.listener(|v, _, _, cx| v.start_kind(false, cx))))
+                    .child(btn("dup-similar", p, t!("Benzer fotoğrafları bul"), false, true).on_click(cx.listener(|v, _, _, cx| v.start_kind(true, cx)))),
+            )
     }
 
     fn render_done(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
@@ -483,6 +503,7 @@ impl DupesView {
     }
 
     fn render_rows(&mut self, range: std::ops::Range<usize>, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let similar = self.similar;
         let Some(out) = self.outcome() else { return Vec::new() };
         range
             .filter_map(|i| {
@@ -499,7 +520,11 @@ impl DupesView {
                             .items_end()
                             .pb_1()
                             .text_xs()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(format!("{} × {}", format::size(g.size), g.files.len())))
+                            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(if similar {
+                                t!("{n} benzer fotoğraf").replace("{n}", &g.files.len().to_string())
+                            } else {
+                                format!("{} × {}", format::size(g.size), g.files.len())
+                            }))
                             .child(div().text_color(p.text_tertiary).child(t!("{size} boşaltılabilir").replace("{size}", &format::size(g.wasted()))))
                             .into_any_element()
                     }
@@ -568,7 +593,7 @@ mod tests {
     use std::path::Path;
 
     fn dup(path: &str, modified: u64) -> Dup {
-        Dup { path: path.into(), modified, links: Vec::new() }
+        Dup { path: path.into(), modified, links: Vec::new(), size: 0 }
     }
 
     #[test]

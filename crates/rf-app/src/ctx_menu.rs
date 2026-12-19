@@ -539,9 +539,7 @@ impl FolderView {
             v.push(Item::action(t!("Kullanan programlar"), icon(L::Lock), act(me, move |v, w, cx| v.show_lockers(held.clone(), w, cx))));
             // past the Recycle Bin, as Shift+Delete (issue 458: it was only the shortcut)
             v.push(Item::action(t!("Kalıcı olarak sil"), icon(L::TrashOff), act(me, |v, w, cx| v.delete_selected(true, w, cx))).hint(crate::keymap_editor::menu_keys("Shift+Del", cx)));
-            // written over first, so no recovery program brings them back (crate::secure_delete; it asks, and says what an SSD keeps)
-            let shred_items = items.to_vec();
-            v.push(Item::action(t!("Güvenli sil…"), icon(L::ShieldAlert), move |w, cx| crate::secure_delete::ask(shred_items.clone(), w, cx)));
+            // (secure delete is in the Security submenu, with the lock: `locker::menu_items`)
         }
         if full && mp.create_shortcut && !in_archive {
             let link_items = items.to_vec();
@@ -556,11 +554,6 @@ impl FolderView {
             v.push(Item::action(t!("Disk kullanımını göster"), icon(L::ChartPie), act(me, move |_, _, cx| {
                 cx.emit(FolderEvent::OpenInNewTab(Location::DiskUsage(d.clone())))
             })));
-            // the folder backup and the locked folder (the owner, 2026-12-19)
-            let d = target_dir.clone();
-            v.push(Item::action(t!("Yedekle…"), icon(L::FolderSync), move |_, cx| crate::backup::ask_and_run(d.clone(), cx)));
-            let d = target_dir.clone();
-            v.push(Item::action(t!("Parolayla kilitle…"), icon(L::Lock), move |window, cx| lock_folder_ask(d.clone(), window, cx)));
         }
         match pin_kind(items, single_dir).filter(|_| mp.pin) {
             Some(false) => {
@@ -735,6 +728,13 @@ impl FolderView {
         if mp.convert && !in_archive && let Some(rows) = convert_rows(items) {
             v.push(Item::sub(t!("Dönüştür"), icon(L::Replace), rows));
         }
+        // Security (the owner, 2026-12-19): lock with a password, remove it, secure delete and back up, in one place; on a drive,
+        // Windows' own BitLocker (`locker`)
+        if !in_archive && !items.is_empty() && !items.iter().any(|p| rf_win::ftp::is_remote(p)) {
+            let drive_root = matches!(items, [one] if one.parent().is_none() && one.to_string_lossy().len() <= 3);
+            let rows = if drive_root { crate::locker::bitlocker_items(&items[0]) } else { crate::locker::menu_items(items, single_dir, cx) };
+            v.push(Item::sub(t!("Güvenlik"), icon(L::Shield), rows));
+        }
         // a .torrent file, with HyperDownload installed: downloaded next to it
         if items.len() == 1
             && items[0].extension().is_some_and(|e| e.eq_ignore_ascii_case("torrent"))
@@ -790,9 +790,7 @@ impl FolderView {
             let shelf_items = items.to_vec();
             v.push(Item::action(t!("Rafa ekle"), icon(L::Inbox), act(me, move |_, _, cx| cx.emit(FolderEvent::AddToShelf(shelf_items.clone())))).hint(crate::keymap_editor::menu_keys("Ctrl+Shift+S", cx)));
         }
-        if !in_archive && crate::ferry::running(cx) {
-            v.push(Item::sub(t!("Ferry ile gönder"), icon(L::Send), crate::ferry::menu_items(items, cx)));
-        }
+        // (Send with Ferry is under Share, with the other ways of sending)
         if !self.is_search() && !in_archive && crate::bulk_rename::can_bulk_rename(items) {
             let b = items.to_vec();
             v.push(Item::action(t!("Toplu yeniden adlandır…"), icon(L::PencilLine), act(me, move |_, _, cx| cx.emit(FolderEvent::BulkRename(b.clone())))).hint("F2"));
@@ -852,11 +850,21 @@ impl FolderView {
             v.push(Item::Separator);
         }
         if share_row {
-            v.push(Item::action(t!("Paylaş"), icon(L::Share2), act(me, |v, w, cx| v.share(w, cx))));
-            // to a phone on the same Wi-Fi, through its camera and browser: no app, no cable (crate::phone_send)
-            if !in_archive && !items.iter().any(|p| rf_win::ftp::is_remote(p)) {
+            // every way of sending in one row (the owner, 2026-12-19: the menu had Share, Send to phone and Send with Ferry apart):
+            // a click is Windows' share sheet, as before; hovering shows the phone (crate::phone_send: through its camera and
+            // browser, no app, no cable) and Ferry (nearby devices)
+            let mut ways = vec![Item::action(t!("Windows ile paylaş…"), icon(L::Share2), act(me, |v, w, cx| v.share(w, cx)))];
+            if !items.iter().any(|p| rf_win::ftp::is_remote(p)) {
                 let phone_items = items.to_vec();
-                v.push(Item::action(t!("Telefona gönder (QR kodu)…"), icon(L::Send), move |w, cx| crate::phone_send::start(phone_items.clone(), w, cx)));
+                ways.push(Item::action(t!("Telefona gönder (QR kodu)…"), icon(L::Smartphone), move |w, cx| crate::phone_send::start(phone_items.clone(), w, cx)));
+            }
+            if crate::ferry::running(cx) {
+                ways.push(Item::sub(t!("Ferry ile gönder"), icon(L::Send), crate::ferry::menu_items(items, cx)));
+            }
+            if ways.len() > 1 {
+                v.push(Item::sub_click(t!("Paylaş"), icon(L::Share2), ways, act(me, |v, w, cx| v.share(w, cx))));
+            } else {
+                v.push(Item::action(t!("Paylaş"), icon(L::Share2), act(me, |v, w, cx| v.share(w, cx))));
             }
         }
         if properties_row {
@@ -1475,7 +1483,11 @@ pub(crate) fn convert_rows(items: &[PathBuf]) -> Option<Vec<Item>> {
         // (pictures can also be one PDF: the rows go above the "Shift+click" hint)
         let at = rows.len().saturating_sub(2);
         rows.splice(at..at, picture_pdf_rows(items));
-        return Some(rows);
+        // two rows, each with its own list (the owner, 2026-12-19: the formats and the compressor's eight rows were one long list)
+        return Some(vec![
+            Item::sub(t!("Sıkıştır (boyutu küçült)"), icon(L::Minimize2), picture_compress_menu(items)),
+            Item::sub(t!("Başka biçime dönüştür"), icon(L::FileImage), rows),
+        ]);
     }
     let archive_targets = archive_convert_targets(items);
     if !archive_targets.is_empty() {
@@ -1838,27 +1850,81 @@ fn convert_menu(items: &[PathBuf], targets: &[rf_convert::PictureFormat]) -> Vec
             })
         })
         .collect();
-    // the image compressor (the owner, 2026-12-19): smaller copies next to the pictures, the pictures themselves are not changed
-    {
-        use rf_convert::compress::{CompressOptions, Level};
-        rows.push(Item::Separator);
-        let compress = |label: String, options: CompressOptions| {
-            let items = items.to_vec();
-            Item::action(label, icon(L::Minimize2), move |_, cx| crate::status_center::compress_pictures(cx, items.clone(), options.clone()))
-        };
-        let under = |kb: u64| CompressOptions { target_bytes: Some(kb * 1024), ..Default::default() };
-        rows.push(compress(t!("Sıkıştır: dengeli").to_string(), CompressOptions::default()));
-        rows.push(compress(t!("Sıkıştır: en küçük").to_string(), CompressOptions { level: Level::Smallest, max_side: Some(2560), ..Default::default() }));
-        rows.push(compress(t!("Sıkıştır: en iyi kalite").to_string(), CompressOptions { level: Level::Best, ..Default::default() }));
-        rows.push(compress(t!("Telefon ve WhatsApp için (1920 px JPEG)").to_string(), CompressOptions { format: Some(rf_convert::PictureFormat::Jpeg), max_side: Some(1920), ..Default::default() }));
-        rows.push(compress(t!("200 KB altına").to_string(), under(200)));
-        rows.push(compress(t!("500 KB altına").to_string(), under(500)));
-        rows.push(compress(t!("1 MB altına").to_string(), under(1024)));
-        rows.push(compress(t!("2 MB altına").to_string(), under(2048)));
-    }
     rows.push(Item::Separator);
     rows.push(Item::action(t!("Shift+tık: seçenekler"), MenuIcon::None, |_, _| {}).enabled(false));
     rows
+}
+
+/// The image compressor's rows (the owner, 2026-12-19): smaller copies next to the pictures, the pictures themselves are not changed.
+fn picture_compress_menu(items: &[PathBuf]) -> Vec<Item> {
+    use rf_convert::compress::{CompressOptions, Level};
+    let compress = |label: String, options: CompressOptions| {
+        let items = items.to_vec();
+        Item::action(label, icon(L::Minimize2), move |_, cx| crate::status_center::compress_pictures(cx, items.clone(), options.clone()))
+    };
+    let under = |kb: u64| CompressOptions { target_bytes: Some(kb * 1024), ..Default::default() };
+    let custom = items.to_vec();
+    vec![
+        compress(t!("Dengeli").to_string(), CompressOptions::default()),
+        compress(t!("En küçük").to_string(), CompressOptions { level: Level::Smallest, max_side: Some(2560), ..Default::default() }),
+        compress(t!("En iyi kalite").to_string(), CompressOptions { level: Level::Best, ..Default::default() }),
+        compress(t!("Telefon ve WhatsApp için (1920 px JPEG)").to_string(), CompressOptions { format: Some(rf_convert::PictureFormat::Jpeg), max_side: Some(1920), ..Default::default() }),
+        Item::Separator,
+        compress(t!("200 KB altına").to_string(), under(200)),
+        compress(t!("500 KB altına").to_string(), under(500)),
+        compress(t!("1 MB altına").to_string(), under(1024)),
+        compress(t!("2 MB altına").to_string(), under(2048)),
+        Item::Separator,
+        Item::action(t!("Özel boyut…"), icon(L::Ruler), move |w, cx| compress_custom_dialog(custom.clone(), w, cx)),
+    ]
+}
+
+/// "Custom size…": the largest file size the copies may have, then (if wanted) the width and height they must fit in.
+fn compress_custom_dialog(items: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
+    use crate::prompt::{Button, Kind};
+    crate::prompt::show(
+        t!("Özel boyuta sıkıştır"),
+        Some(t!("Dosya en çok ne kadar olsun? Örnek: 300 KB, 1.5 MB. Boş bırakırsanız yalnızca dengeli kalitede sıkıştırılır.").to_string()),
+        Some((String::new(), "500 KB".into())),
+        vec![
+            Button::new(t!("Devam"), Kind::Primary, move |text, window, cx| {
+                let text = text.unwrap_or_default();
+                let size = if text.trim().is_empty() {
+                    None
+                } else {
+                    Some(rf_convert::compress::parse_size(&text).ok_or_else(|| t!("Boyut okunamadı. Örnek: 500 KB ya da 2 MB").to_string())?)
+                };
+                let items = items.clone();
+                window.defer(cx, move |window, cx| compress_box_dialog(items, size, window, cx));
+                Ok(())
+            }),
+            Button::cancel(),
+        ],
+        window,
+        cx,
+    );
+}
+
+/// The second question of "Custom size…": the width and height, or nothing to keep the pictures' size.
+fn compress_box_dialog(items: Vec<PathBuf>, size: Option<u64>, window: &mut Window, cx: &mut App) {
+    use crate::prompt::{Button, Kind};
+    crate::prompt::show(
+        t!("Genişlik ve yükseklik (isteğe bağlı)"),
+        Some(t!("Resimler bu kutuya sığacak kadar küçültülür, oranları korunur. Örnek: 1920x1080, yalnızca genişlik için 1280, yalnızca yükseklik için x720. Boyutu değiştirmemek için boş bırakın.").to_string()),
+        Some((String::new(), "1920x1080".into())),
+        vec![
+            Button::new(t!("Sıkıştır"), Kind::Primary, move |text, _, cx| {
+                let fit = rf_convert::compress::parse_box(&text.unwrap_or_default())
+                    .ok_or_else(|| t!("Genişlik ve yükseklik okunamadı. Örnek: 1920x1080").to_string())?;
+                let options = rf_convert::compress::CompressOptions { target_bytes: size, fit, ..Default::default() };
+                crate::status_center::compress_pictures(cx, items.clone(), options);
+                Ok(())
+            }),
+            Button::cancel(),
+        ],
+        window,
+        cx,
+    );
 }
 
 /// The qualities and the longest sides the options dialog offers.
@@ -2170,19 +2236,6 @@ const SPLIT_SIZES: &[(&str, u64)] = &[("25 MB", 25 << 20), ("100 MB", 100 << 20)
 const DICT_SIZES: &[(&str, u64)] = &[("1 MB", 1 << 20), ("16 MB", 16 << 20), ("64 MB", 64 << 20), ("256 MB", 256 << 20)];
 
 type Finish = Rc<dyn Fn(&mut App, String)>;
-
-/// "Lock with a password" on a folder (`status_center::lock_folder`): the password twice, then "name (locked).7z" beside it.
-fn lock_folder_ask(folder: PathBuf, window: &mut Window, cx: &mut App) {
-    if crate::license::blocked(cx) {
-        return;
-    }
-    let Some(dir) = folder.parent().map(|d| d.to_path_buf()) else { return };
-    let name = rf_core::history::display_name(&folder);
-    let dest = rf_convert::pdf_tools::free_path(&dir, &format!("{name} {}", t!("(kilitli)")), "7z");
-    let (f, d) = (folder.clone(), dest.clone());
-    let finish: Finish = Rc::new(move |cx, pw| crate::status_center::lock_folder(cx, f.clone(), d.clone(), pw));
-    archive_password(dest, finish, None, window, cx);
-}
 
 /// "Create archive" with a password: typed twice (`first` = the first entry), then `finish`.
 fn archive_password(dest: PathBuf, finish: Finish, first: Option<String>, window: &mut Window, cx: &mut App) {

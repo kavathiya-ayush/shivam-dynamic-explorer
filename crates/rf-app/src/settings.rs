@@ -216,6 +216,20 @@ pub struct BackupPair {
     pub source: std::path::PathBuf,
     pub dest: std::path::PathBuf,
     pub last_ms: i64,
+    /// When it runs by itself (the owner, 2026-12-19); by hand only unless chosen.
+    pub when: BackupWhen,
+}
+
+/// When a folder backup runs without being asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupWhen {
+    #[default]
+    Manual,
+    /// Once a day, while DS Explorer runs and the destination is there.
+    Daily,
+    /// Each time the destination's drive is plugged in.
+    OnPlug,
 }
 
 /// Settings → Appearance → Window → Folder transition animations.
@@ -1101,6 +1115,13 @@ pub struct Settings {
     pub open_ahead_on_hover: bool,
     /// Settings › Files › Backups (`crate::backup`): the folders backed up, and where to.
     pub backups: Vec<BackupPair>,
+    /// What was locked with a password (`rf_core::lock`): files under their `.dslock` names and folders, for Settings › Privacy.
+    pub locked_items: Vec<std::path::PathBuf>,
+    /// Minutes after which a locked file opened for viewing is locked again and its temporary copy removed (0: when DS Explorer
+    /// closes). Changes made to the copy go back into the locked file.
+    pub lock_relock_minutes: u32,
+    /// Home's recent list shows only what was opened, downloaded or copied today (the owner, 2026-12-19: a "Today" view).
+    pub home_recent_today: bool,
     /// The one-time move from "details" to "adaptive" (0.3.3) has been made.
     pub adaptive_offered: bool,
     /// The one-time turn of "run in the background" to on for a file from before 1.2.0 (`migrate`) has been looked at.
@@ -2054,6 +2075,9 @@ impl Default for Settings {
             whats_new_seen: None,
             open_ahead_on_hover: true,
             backups: Vec::new(),
+            locked_items: Vec::new(),
+            lock_relock_minutes: 10,
+            home_recent_today: false,
             tip_answered_ms: 0,
             adaptive_offered: false,
             background_offered: false,
@@ -2965,6 +2989,7 @@ impl Settings {
             welcome_done: o.welcome_done,
             whats_new_seen: o.whats_new_seen,
             backups: o.backups,
+            locked_items: o.locked_items,
             tip_answered_ms: o.tip_answered_ms,
             adaptive_offered: o.adaptive_offered,
             background_offered: o.background_offered,

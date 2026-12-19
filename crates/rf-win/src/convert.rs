@@ -92,7 +92,7 @@ pub fn compress_picture(source: &Path, options: &rf_convert::compress::CompressO
     // a copy that is no smaller, in the same format and size, is no use: the original stays the only one
     let original = std::fs::metadata(source).map(|m| m.len()).unwrap_or(u64::MAX);
     let same_kind = format.ext() == ext || (format == PictureFormat::Jpeg && matches!(ext.as_str(), "jpeg" | "jpe" | "jfif"));
-    if same_kind && bytes.len() as u64 >= original && options.max_side.is_none() {
+    if same_kind && bytes.len() as u64 >= original && options.max_side.is_none() && options.fit.is_none() {
         return Err(rf_convert::compress::AlreadySmall.into());
     }
     let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "picture".into());

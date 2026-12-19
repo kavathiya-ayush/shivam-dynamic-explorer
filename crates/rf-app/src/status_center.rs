@@ -1744,60 +1744,125 @@ pub fn compress_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, options
     }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
 }
 
-/// "Lock with a password" (the owner, 2026-12-19): `folder` packed into `dest`, a 7z encrypted with AES-256 whose file names are
-/// encrypted too, then opened again with the password to see that every file is in it; only then is the folder sent to the Recycle
-/// Bin (from where it can still be brought back; the card says to empty the bin for the locked copy to be the only one). When
-/// anything goes wrong the folder stays and the half-made archive is removed. Opening the .7z in DS Explorer asks the password.
-pub fn lock_folder(cx: &mut App, folder: std::path::PathBuf, dest: std::path::PathBuf, password: String) {
-    let title = format!("{} {}", t!("Kilitleniyor:"), named(std::slice::from_ref(&folder)));
-    let (reread, noted) = reread_after();
-    start_with(cx, title.clone(), move |t| {
-        let parent = folder.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-        noted.note_made(std::slice::from_ref(&parent));
-        let cancelled = || t.cancel.load(std::sync::atomic::Ordering::Relaxed);
-        let opts = rf_archive::CompressOptions { password: Some(password.clone()), ..Default::default() };
-        let checked = (|| -> anyhow::Result<bool> {
-            rf_archive::compress_with(std::slice::from_ref(&folder), &dest, rf_archive::Format::SevenZ, 5, &opts, &mut |_| {}, &cancelled)?;
-            if cancelled() {
-                return Ok(false);
-            }
-            let read = rf_archive::Options { password: Some(password.clone()), ..Default::default() };
-            let in_archive = rf_archive::list_with(&dest, &read)?.iter().filter(|e| !e.is_dir).count();
-            let on_disk = count_files(&folder);
-            anyhow::ensure!(in_archive == on_disk, "{}", t!("Kilitli kopya klasörün bütün dosyalarını tutmuyor; klasöre dokunulmadı."));
-            Ok(true)
-        })();
-        match checked {
-            Ok(true) => {}
-            other => {
-                let _ = std::fs::remove_file(&dest);
-                return other;
-            }
-        }
-        rf_win::fileops::delete(std::slice::from_ref(&folder), false)?;
-        anyhow::ensure!(!folder.exists(), "{}", t!("Kilitli kopya yapıldı, ama klasör Geri Dönüşüm Kutusu'na gönderilemedi."));
-        if let Some(retitle) = &t.retitle {
-            retitle(format!("{title} ({})", t!("asıl klasör Geri Dönüşüm Kutusu'nda; tek kopyanın kilitli olması için kutuyu boşaltın")));
-        }
-        Ok(true)
-    }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
-}
-
-/// The files under `dir` (links not followed), as a 7z of it lists them.
-fn count_files(dir: &Path) -> usize {
-    let mut n = 0;
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-            match e.file_type() {
-                Ok(t) if t.is_dir() => stack.push(e.path()),
-                Ok(t) if t.is_file() => n += 1,
-                _ => {}
-            }
+/// The files a lock or an unlock works on: each item itself, or the files in a folder (`locked`: the locked ones, else the others).
+fn lock_targets(items: &[std::path::PathBuf], locked: bool) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for item in items {
+        if item.is_dir() {
+            out.extend(rf_core::lock::files_under(item, locked));
+        } else if rf_core::lock::is_locked(item) == locked {
+            out.push(item.clone());
         }
     }
-    n
+    out
 }
+
+/// The words for a lock or unlock error the user can act on.
+pub(crate) fn lock_error_text(e: &anyhow::Error) -> String {
+    use rf_core::lock::LockError;
+    match e.downcast_ref::<LockError>() {
+        Some(LockError::WrongPassword) => t!("Parola yanlış.").to_string(),
+        Some(LockError::Damaged) => t!("Kilitli dosya bozulmuş; açılamıyor.").to_string(),
+        Some(LockError::NotLocked) => t!("Bu dosya kilitli değil.").to_string(),
+        Some(LockError::Cancelled) => t!("İptal edildi.").to_string(),
+        Some(LockError::InTheWay(name)) => t!("Aynı adda bir dosya var: {name}").replace("{name}", name),
+        None => format!("{e:#}"),
+    }
+}
+
+/// "Lock with a password" (the owner, 2026-12-19): each file of `items` (a folder: every file in it) is encrypted where it is,
+/// `rf_core::lock` (AES-256, the password stretched with Argon2id). Each locked copy is opened again and compared with the original
+/// before the original is overwritten and deleted, so nothing is lost when anything fails; the files that failed stay as they were.
+/// The items are kept in Settings' list of locked items.
+pub fn lock_items(cx: &mut App, items: Vec<std::path::PathBuf>, password: String) {
+    let title = format!("{} {}", t!("Kilitleniyor:"), named(&items));
+    let (reread, noted) = reread_after();
+    let listed = items.clone();
+    start_with(cx, title.clone(), move |t| {
+        noted.note_made(&items.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
+        let files = lock_targets(&items, false);
+        let total = files.len() as u32;
+        (t.on_progress)(total, 0, Some(t!("Parola hazırlanıyor…").to_string()));
+        let key = rf_core::lock::Key::new(&password)?;
+        let mut failed: Vec<(String, String)> = Vec::new();
+        for (i, f) in files.iter().enumerate() {
+            if t.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                return Ok(false);
+            }
+            (t.on_progress)(total, i as u32, Some(rf_core::history::display_name(f)));
+            if let Err(e) = rf_core::lock::lock_file(f, &key, &t.cancel) {
+                if matches!(e.downcast_ref::<rf_core::lock::LockError>(), Some(rf_core::lock::LockError::Cancelled)) {
+                    return Ok(false);
+                }
+                log::warn!("lock: {}: {e:#}", f.display());
+                failed.push((rf_core::history::display_name(f), lock_error_text(&e)));
+            }
+        }
+        match failed.first() {
+            Some((name, why)) => anyhow::bail!(
+                "{}",
+                t!("{n} dosya kilitlenemedi, olduğu gibi kaldı. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+            ),
+            None => Ok(true),
+        }
+    }, Some(Box::new(move |_, cx: &mut App| {
+        // the list in Settings › Privacy: a file under its new name, a folder as it is
+        crate::settings::update(cx, |s| {
+            for p in &listed {
+                let p = if p.is_dir() { p.clone() } else { rf_core::lock::locked_path(p) };
+                if (p.exists() || p.is_dir()) && !s.locked_items.contains(&p) {
+                    s.locked_items.push(p);
+                }
+            }
+        });
+        reread(cx);
+    })));
+}
+
+/// "Remove password": the locked files of `items` (a folder: every locked file in it) written back as they were and the locked
+/// copies deleted. The password is tried on the first file before anything is changed.
+pub fn unlock_items(cx: &mut App, items: Vec<std::path::PathBuf>, password: String) {
+    let title = format!("{} {}", t!("Parola kaldırılıyor:"), named(&items));
+    let (reread, noted) = reread_after();
+    let listed = items.clone();
+    start_with(cx, title.clone(), move |t| {
+        noted.note_made(&items.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
+        let files = lock_targets(&items, true);
+        let total = files.len() as u32;
+        let mut keys = rf_core::lock::Keys::new(&password);
+        if let Some(first) = files.first() {
+            (t.on_progress)(total, 0, Some(t!("Parola denetleniyor…").to_string()));
+            rf_core::lock::check_password(first, &mut keys).map_err(|e| anyhow::anyhow!("{}", lock_error_text(&e)))?;
+        }
+        let mut failed: Vec<(String, String)> = Vec::new();
+        for (i, f) in files.iter().enumerate() {
+            if t.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                return Ok(false);
+            }
+            (t.on_progress)(total, i as u32, Some(rf_core::history::display_name(f)));
+            if let Err(e) = rf_core::lock::unlock_file(f, &mut keys, &t.cancel) {
+                if matches!(e.downcast_ref::<rf_core::lock::LockError>(), Some(rf_core::lock::LockError::Cancelled)) {
+                    return Ok(false);
+                }
+                log::warn!("unlock: {}: {e:#}", f.display());
+                failed.push((rf_core::history::display_name(f), lock_error_text(&e)));
+            }
+        }
+        match failed.first() {
+            Some((name, why)) => anyhow::bail!(
+                "{}",
+                t!("{n} dosyanın parolası kaldırılamadı, kilitli kaldı. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+            ),
+            None => Ok(true),
+        }
+    }, Some(Box::new(move |ok, cx: &mut App| {
+        if ok {
+            crate::settings::update(cx, |s| s.locked_items.retain(|p| !listed.contains(p)));
+        }
+        reread(cx);
+    })));
+}
+
 
 /// A folder backup (`rf_core::backup`): `source` into `dest\<its name>`, only what is new or changed. `on_done` gets whether it ran
 /// to the end (for the backup's "last run" time).
