@@ -1,4 +1,6 @@
 //! dsexplorer ve DirectLook'un ortak kodu; iki program da bu kütüphaneyi kullanır.
+// (the test build of this crate went past the compiler's default of 128 nested macro expansions once the 2026-12-19 tests were added)
+#![recursion_limit = "256"]
 
 mod actions;
 mod admin_helper;
