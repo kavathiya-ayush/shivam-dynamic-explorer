@@ -202,12 +202,6 @@ pub fn toggle(pos: Point<Pixels>, ws: WeakEntity<crate::workspace::Workspace>, w
     crate::flyout::toggle("profile", pos, WIDTH, body, explorer_style, window, cx);
 }
 
-fn open_url(url: &'static str) {
-    std::thread::spawn(move || {
-        let _ = rf_win::shell::open(std::path::Path::new(url));
-    });
-}
-
 fn small_button(id: &'static str, p: &Palette, icon: L, label: &str, primary: bool, run: impl Fn(&mut App) + 'static) -> AnyElement {
     h_flex()
         .id(id)
@@ -379,7 +373,7 @@ fn render(p: &Palette, ws: WeakEntity<crate::workspace::Workspace>, owner: AnyWi
     let mut actions = h_flex().mx_4().gap_2().flex_wrap();
     if license::LIVE && license::key().is_none() {
         actions = actions
-            .child(small_button("profile-buy", p, L::ExternalLink, t!("Lisans al"), true, |_| open_url(license::SHOP_URL)))
+            .child(small_button("profile-buy", p, L::ExternalLink, t!("Lisans al"), true, |_| license::open_shop()))
             .child(small_button("profile-paste", p, L::ClipboardPaste, t!("Anahtarı yapıştır"), false, |cx| {
                 license::activate_from_clipboard(cx);
                 cx.refresh_windows();

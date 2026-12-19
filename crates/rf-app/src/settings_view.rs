@@ -6616,7 +6616,6 @@ fn license_section(p: &Palette) -> Vec<AnyElement> {
     } else if license::key().is_some() {
         h_flex()
             .gap_2()
-            .child(button("lic-pcs", p, t!("Bilgisayarları yönet"), |_, _| open_url(license::ACCOUNT_URL)))
             .child(button("lic-remove", p, t!("Bu bilgisayarı kaldır"), |window, cx| {
                 license::deactivate(cx);
                 window.refresh();
@@ -6625,7 +6624,7 @@ fn license_section(p: &Palette) -> Vec<AnyElement> {
     } else {
         h_flex()
             .gap_2()
-            .child(button("lic-buy", p, t!("Lisans al"), |_, _| open_url(license::SHOP_URL)))
+            .child(button("lic-buy", p, t!("Lisans al"), |_, _| license::open_shop()))
             .child(button("lic-paste", p, t!("Anahtarı yapıştır"), |window, cx| {
                 license::activate_from_clipboard(cx);
                 window.refresh();
@@ -6643,7 +6642,7 @@ fn license_section(p: &Palette) -> Vec<AnyElement> {
                 .px_1()
                 .text_xs()
                 .text_color(p.text_secondary)
-                .child(t!("Satın aldıktan sonra e-postadaki DSX- ile başlayan anahtarı kopyalayın ve Anahtarı yapıştır'a basın."))
+                .child(t!("Lisans al'a basın ve ödeyin: bu bilgisayar birkaç saniye içinde kendiliğinden etkinleşir. Başka bir bilgisayarda, ödeme sayfasındaki DSX- ile başlayan anahtarı kopyalayıp Anahtarı yapıştır'a basın."))
                 .into_any_element(),
         );
     }

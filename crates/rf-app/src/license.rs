@@ -23,8 +23,6 @@ pub const LIVE: bool = false;
 const SERVER: &str = "https://shivam-dynamic.vercel.app/api/v1";
 /// The plans and the checkout.
 pub const SHOP_URL: &str = "https://reconx-sigma.vercel.app/dsexplorer.html";
-/// "My licenses": the keys, their PCs, removing a lost PC.
-pub const ACCOUNT_URL: &str = "https://shivam-dynamic.vercel.app/account";
 
 /// The public keys that check a lease, by key id. A new key pair gets a new id here, and leases signed with the old one stay good
 /// until they end. (The private half of "2026a" is only in the server's environment and the owner's password manager.)
@@ -407,11 +405,41 @@ pub fn blocked(cx: &mut gpui_kit::App) -> bool {
     true
 }
 
-/// Opens the shop in the browser (off the interface thread: the shell may take a moment).
+/// "Buy a license": the shop opens with this PC's id, and this PC then asks the server every few seconds whether an order from it
+/// was paid; when it was, it activates the key itself (no key to copy: the owner, 2026-12-19, "the full payment system in the
+/// explorer"). It stops after [`CLAIM_FOR`], after activating, or when a key was pasted meanwhile.
 pub fn open_shop() {
-    std::thread::spawn(|| {
-        let _ = rf_win::shell::open(std::path::Path::new(SHOP_URL));
+    if !LIVE {
+        return;
+    }
+    let device = with_state(|s| s.device.clone());
+    std::thread::spawn(move || {
+        let url = format!("{SHOP_URL}?d={device}");
+        let _ = rf_win::shell::open(std::path::Path::new(&url));
+        claim_work(&device);
     });
+}
+
+/// How long [`open_shop`] waits for the payment.
+const CLAIM_FOR: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+fn claim_work(device: &str) {
+    static WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    // (Buy pressed twice: one wait is enough)
+    if WAITING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let started = std::time::Instant::now();
+    while started.elapsed() < CLAIM_FOR && with_state(|s| s.local.key.is_none()) {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        if let Reply::Key(key) = post("claim", &serde_json::json!({ "device": device })) {
+            log::info!("license: the order paid from this PC was found; activating");
+            activate_work(key);
+            apply_lock();
+            break;
+        }
+    }
+    WAITING.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
 pub fn busy() -> bool {
@@ -446,12 +474,16 @@ pub fn key() -> Option<String> {
 struct Answer {
     #[serde(default)]
     lease: Option<String>,
+    /// /claim's answer: the key of an order paid from this PC.
+    #[serde(default)]
+    key: Option<String>,
     #[serde(default)]
     error: Option<String>,
 }
 
 enum Reply {
     Lease(String),
+    Key(String),
     No(String),
     Unreachable,
 }
@@ -469,10 +501,11 @@ fn post(path: &str, body: &serde_json::Value) -> Reply {
     let Some(answer) = resp.body_mut().read_to_string().ok().and_then(|t| serde_json::from_str::<Answer>(&t).ok()) else {
         return Reply::Unreachable;
     };
-    match (status, answer.lease, answer.error) {
-        (200, Some(lease), _) => Reply::Lease(lease),
-        (500.., _, _) => Reply::Unreachable,
-        (_, _, Some(e)) => Reply::No(e),
+    match (status, answer.lease, answer.key, answer.error) {
+        (200, Some(lease), _, _) => Reply::Lease(lease),
+        (200, None, Some(key), _) => Reply::Key(key),
+        (500.., _, _, _) => Reply::Unreachable,
+        (_, _, _, Some(e)) => Reply::No(e),
         _ => Reply::Unreachable,
     }
 }
@@ -548,7 +581,7 @@ fn startup_work() {
         }
         // the server no longer renews it (expired, refunded, removed from this PC): the lease runs out on its own
         Reply::No(code) => log::info!("license: {path} refused: {code}"),
-        Reply::Unreachable => log::info!("license: the server could not be reached for {path}"),
+        Reply::Unreachable | Reply::Key(_) => log::info!("license: the server could not be reached for {path}"),
     }
 }
 
@@ -572,7 +605,7 @@ fn activate_work(typed: String) {
             }
         }
         Reply::No(code) => with_state(|s| s.message = Some(refusal_text(&code))),
-        Reply::Unreachable => with_state(|s| s.message = Some(unreachable_text())),
+        Reply::Unreachable | Reply::Key(_) => with_state(|s| s.message = Some(unreachable_text())),
     }
 }
 
@@ -584,7 +617,7 @@ fn deactivate_work() {
     match post("deactivate", &request_body(Some(&key))) {
         Reply::Unreachable => with_state(|s| s.message = Some(unreachable_text())),
         // ("not_active": the server had already let it go; either way this PC no longer holds the seat)
-        Reply::Lease(_) | Reply::No(_) => with_state(|s| {
+        Reply::Lease(_) | Reply::Key(_) | Reply::No(_) => with_state(|s| {
             s.local.key = None;
             s.local.lease = None;
             s.lease = None;

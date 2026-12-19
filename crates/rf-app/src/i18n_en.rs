@@ -14,7 +14,6 @@ pub const EN: &[(&str, &str)] = &[
     ("sıkıştırılmadan saklandı", "stored without compression"),
     // DS Explorer's license (license.rs, Settings › About)
     ("Anahtarı yapıştır", "Paste key"),
-    ("Bilgisayarları yönet", "Manage PCs"),
     ("Bilgisayarın saati geri alınmış", "The PC's clock was turned back"),
     ("Bitiş tarihi:", "Ended on:"),
     ("Bu bilgisayarı kaldır", "Remove this PC"),
@@ -40,7 +39,6 @@ pub const EN: &[(&str, &str)] = &[
     ("Lisanslar yakında geliyor. O zamana kadar her özellik herkese açık.", "Licenses are coming soon. Until then every feature is open to everyone."),
     ("Lisanslı", "Licensed"),
     ("Lisansın süresi doldu", "The license has expired"),
-    ("Satın aldıktan sonra e-postadaki DSX- ile başlayan anahtarı kopyalayın ve Anahtarı yapıştır'a basın.", "After buying, copy the key that starts with DSX- from the e-mail and press Paste key."),
     ("Sunucunun yanıtı doğrulanamadı. DS Explorer'ı güncelleyip yeniden deneyin.", "The server's answer could not be verified. Update DS Explorer and try again."),
     ("Windows'un tarih ve saatini düzeltin; lisans bundan sonra yeniden denetlenir.", "Set Windows' date and time right; the license is checked again after that."),
     ("Yenilemek için web sitesini açın.", "Open the website to renew it."),
@@ -3448,6 +3446,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Ağı Özel yap…", "Make the network private…"),
     // The profile button in the title bar (Workspace::profile_menu)
     ("Profil ve lisans", "Profile and license"),
+    ("Lisans al'a basın ve ödeyin: bu bilgisayar birkaç saniye içinde kendiliğinden etkinleşir. Başka bir bilgisayarda, ödeme sayfasındaki DSX- ile başlayan anahtarı kopyalayıp Anahtarı yapıştır'a basın.", "Press Buy a license and pay: this PC activates by itself within a few seconds. On another PC, copy the key starting with DSX- from the payment page and press Paste key."),
     ("Deneme süresince her özellik açık. Süre bitince DS Explorer yalnızca okunur olur: dosyalarınızı görürsünüz, işlemler için lisans gerekir.", "Every feature is open during the trial. When it ends, DS Explorer becomes read-only: you can see your files, and doing anything with them needs a license."),
     ("DS Explorer artık yalnızca okunur: klasörlere girip dosyaları görebilirsiniz. Kopyalama, taşıma, silme, açma ve diğer her şey için bir lisans alın.", "DS Explorer is now read-only: you can go into folders and see your files. Buy a license to copy, move, delete, open and everything else."),
     ("DS Explorer şu an yalnızca okunur: klasörlere girip dosyaları görebilirsiniz, ama kopyalama, taşıma, silme, açma ve diğer işlemler bir lisans gerektirir.", "DS Explorer is read-only right now: you can go into folders and see your files, but copying, moving, deleting, opening and everything else needs a license."),
