@@ -203,9 +203,19 @@ pub fn toggle(pos: Point<Pixels>, ws: WeakEntity<crate::workspace::Workspace>, w
 }
 
 fn small_button(id: &'static str, p: &Palette, icon: L, label: &str, primary: bool, run: impl Fn(&mut App) + 'static) -> AnyElement {
+    button_of(id, p, icon, label, primary, false, run)
+}
+
+/// The license buttons: as wide as their row, the words centred, so the rows line up.
+fn wide_button(id: &'static str, p: &Palette, icon: L, label: &str, primary: bool, run: impl Fn(&mut App) + 'static) -> AnyElement {
+    button_of(id, p, icon, label, primary, true, run)
+}
+
+fn button_of(id: &'static str, p: &Palette, icon: L, label: &str, primary: bool, wide: bool, run: impl Fn(&mut App) + 'static) -> AnyElement {
     h_flex()
         .id(id)
         .h(px(30.))
+        .when(wide, |d| d.flex_1().min_w_0().h(px(34.)).justify_center())
         .px_3()
         .gap_1p5()
         .items_center()
@@ -352,6 +362,13 @@ fn render(p: &Palette, ws: WeakEntity<crate::workspace::Workspace>, owner: AnyWi
             let shown = format!("DSX-•••••-•••••-•••••-•••••-{}", key.rsplit('-').next().unwrap_or(""));
             lic = lic.child(div().text_xs().text_color(p.text_tertiary).child(shown));
         }
+        // what Paste key or the server said: shown here too, where the button was pressed (it only showed in Settings, so a click
+        // with no key copied seemed to do nothing: the owner, 2026-12-19)
+        if license::busy() {
+            lic = lic.child(div().text_xs().text_color(p.text_secondary).child(t!("Lisans sunucusuyla konuşuluyor…")));
+        } else if let Some(msg) = license::message() {
+            lic = lic.child(div().text_xs().text_color(p.danger).child(msg));
+        }
     }
 
     let tiles = v_flex()
@@ -370,17 +387,29 @@ fn render(p: &Palette, ws: WeakEntity<crate::workspace::Workspace>, owner: AnyWi
                 .child(tile("profile-ver", p, L::Info, t!("Sürüm"), env!("CARGO_PKG_VERSION").to_string(), false)),
         );
 
-    let mut actions = h_flex().mx_4().gap_2().flex_wrap();
-    if license::LIVE && license::key().is_none() {
-        actions = actions
-            .child(small_button("profile-buy", p, L::ExternalLink, t!("Lisans al"), true, |_| license::open_shop()))
-            .child(small_button("profile-paste", p, L::ClipboardPaste, t!("Anahtarı yapıştır"), false, |cx| {
-                license::activate_from_clipboard(cx);
-                cx.refresh_windows();
-            }));
+    // Two even rows (the three buttons wrapped into a ragged second row: the owner, 2026-12-19): the purchase first, half and half,
+    // and License settings across the whole width under it.
+    let first_row = if !license::LIVE {
+        None
+    } else if license::key().is_none() {
+        Some(
+            h_flex()
+                .gap_2()
+                .child(wide_button("profile-buy", p, L::ExternalLink, t!("Lisans al"), true, |cx| license::open_shop(cx)))
+                .child(wide_button("profile-paste", p, L::ClipboardPaste, t!("Anahtarı yapıştır"), false, |cx| {
+                    license::activate_from_clipboard(cx);
+                    cx.refresh_windows();
+                })),
+        )
+    } else {
+        Some(h_flex().child(wide_button("profile-extend", p, L::CalendarPlus, t!("Lisansı uzat"), true, |cx| license::open_shop(cx))))
+    };
+    let mut actions = v_flex().mx_4().gap_2();
+    if let Some(row) = first_row {
+        actions = actions.child(row);
     }
     // (no "My account": the website's account page is not made yet, the link showed a 404 page)
-    actions = actions.child(small_button("profile-settings", p, L::Settings, t!("Lisans ayarları"), !(license::LIVE && license::key().is_none()), move |cx| {
+    actions = actions.child(h_flex().child(wide_button("profile-settings", p, L::Settings, t!("Lisans ayarları"), false, move |cx| {
         // The card is closed after this click is handled, never inside it: a window removed while it handles its own event stayed
         // on the screen, frozen and over every other program, as the flyouts are popups (the owner, 2026-12-18). Settings then opens
         // in the window the card came from, as a tab, not as a window of its own.
@@ -400,7 +429,7 @@ fn render(p: &Palette, ws: WeakEntity<crate::workspace::Workspace>, owner: AnyWi
                 crate::workspace::show_settings(cx);
             }
         });
-    }));
+    })));
 
     v_flex()
         .w_full()

@@ -643,6 +643,11 @@ pub fn notice(cx: &mut App, title: String, message: String, action: Option<Resul
     }
 }
 
+/// A line that something went well (the license activated after paying): shown as a finished task, with no button.
+pub fn done_notice(cx: &mut App, title: String) {
+    start_unchecked(cx, title, |_| Ok(true), None);
+}
+
 fn start_unchecked(
     cx: &mut App,
     title: String,

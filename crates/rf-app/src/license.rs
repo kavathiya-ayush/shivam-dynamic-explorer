@@ -400,47 +400,94 @@ pub fn blocked(cx: &mut gpui_kit::App) -> bool {
             cx,
             title,
             t!("DS Explorer şu an yalnızca okunur: klasörlere girip dosyaları görebilirsiniz, ama kopyalama, taşıma, silme, açma ve diğer işlemler bir lisans gerektirir.").to_string(),
-            Some((t!("Lisans al").to_string(), std::rc::Rc::new(|_: &mut gpui_kit::App| open_shop()))),
+            Some((t!("Lisans al").to_string(), std::rc::Rc::new(|cx: &mut gpui_kit::App| open_shop(cx)))),
         );
     }
     true
 }
 
-/// "Buy a license": the shop opens with this PC's id, and this PC then asks the server every few seconds whether an order from it
-/// was paid; when it was, it activates the key itself (no key to copy: the owner, 2026-12-19, "the full payment system in the
-/// explorer"). It stops after [`CLAIM_FOR`], after activating, or when a key was pasted meanwhile.
-pub fn open_shop() {
+/// "Buy a license" (or "Extend", on a PC that holds one): the shop opens with this PC's id, and this PC then asks the server every
+/// few seconds whether an order from it was paid since; when it was, it activates the key itself (no key to copy: the owner,
+/// 2026-12-19, "the full payment system in the explorer"), or, when the order extended the license it already holds, takes the new
+/// end date from the server. It says so in the window, and stops after [`CLAIM_FOR`] or once the payment was found.
+pub fn open_shop(cx: &mut gpui_kit::App) {
     if !LIVE {
         return;
     }
     let device = with_state(|s| s.device.clone());
+    let url = format!("{SHOP_URL}?d={device}");
     std::thread::spawn(move || {
-        let url = format!("{SHOP_URL}?d={device}");
         let _ = rf_win::shell::open(std::path::Path::new(&url));
-        claim_work(&device);
     });
+    claim(cx, device);
 }
 
 /// How long [`open_shop`] waits for the payment.
 const CLAIM_FOR: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
-fn claim_work(device: &str) {
+fn claim(cx: &mut gpui_kit::App, device: String) {
     static WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     // (Buy pressed twice: one wait is enough)
     if WAITING.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
-    let started = std::time::Instant::now();
-    while started.elapsed() < CLAIM_FOR && with_state(|s| s.local.key.is_none()) {
-        std::thread::sleep(std::time::Duration::from_secs(5));
-        if let Reply::Key(key) = post("claim", &serde_json::json!({ "device": device })) {
-            log::info!("license: the order paid from this PC was found; activating");
-            activate_work(key);
-            apply_lock();
-            break;
+    // only an order made after this press counts (a little earlier: the PC's clock may run ahead of the server's), so an order paid
+    // an hour ago is not taken for the one about to be paid
+    let since = now() - 10 * 60;
+    cx.spawn(async move |cx| {
+        let started = std::time::Instant::now();
+        let mut found = None;
+        while started.elapsed() < CLAIM_FOR {
+            cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
+            let d = device.clone();
+            found = cx.background_executor().spawn(async move { claim_once(&d, since) }).await;
+            if found.is_some() {
+                break;
+            }
         }
+        WAITING.store(false, std::sync::atomic::Ordering::SeqCst);
+        let Some(extended) = found else { return };
+        apply_lock();
+        let _ = cx.update(|cx| {
+            crate::ferry::apply(cx);
+            announce(cx, extended);
+            cx.refresh_windows();
+        });
+    })
+    .detach();
+}
+
+/// One question to the server. `Some(true)`: the license this PC holds was extended; `Some(false)`: a new key came and was
+/// activated (or refused, which [`message`] then says); `None`: nothing paid yet.
+fn claim_once(device: &str, since: i64) -> Option<bool> {
+    let Reply::Key(key) = post("claim", &serde_json::json!({ "device": device, "since": since })) else { return None };
+    let held = with_state(|s| s.local.key.clone());
+    if held.as_deref() == Some(key.as_str()) {
+        log::info!("license: the license of this PC was extended; renewing its lease");
+        // the same license, longer: a new lease carries its new end
+        if let Reply::Lease(token) = post("refresh", &request_body(Some(&key))) {
+            take_lease(&token);
+        }
+        Some(true)
+    } else {
+        log::info!("license: the order paid from this PC was found; activating");
+        activate_work(key);
+        Some(false)
     }
-    WAITING.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// After paying: the window comes to the front and says what happened.
+fn announce(cx: &mut gpui_kit::App, extended: bool) {
+    let (title, desc) = describe();
+    let head = match (current().pro(), extended) {
+        (true, true) => t!("Lisansınız uzatıldı").to_string(),
+        (true, false) => t!("Lisansınız etkinleştirildi").to_string(),
+        (false, _) => message().unwrap_or(title),
+    };
+    crate::status_center::done_notice(cx, format!("{head} · {desc}"));
+    if let Some(w) = cx.windows().into_iter().next() {
+        let _ = w.update(cx, |_, window, _| window.activate_window());
+    }
 }
 
 pub fn busy() -> bool {
@@ -568,7 +615,9 @@ fn startup_work() {
         // (only forward: a clock turned back must not lower it)
         s.local.seen = s.local.seen.max(t);
         save_local(&s.local);
-        let renew = s.lease.as_ref().is_none_or(|l| t - l.iat >= RENEW_AFTER);
+        // (a license that ran out is asked about at every start, not once a day: it may have been extended from another PC)
+        let ended = s.lease.as_ref().is_some_and(|l| !l.trial && l.lic_exp <= t);
+        let renew = ended || s.lease.as_ref().is_none_or(|l| t - l.iat >= RENEW_AFTER);
         (s.local.key.is_some(), renew)
     });
     if !renew {
@@ -680,6 +729,12 @@ pub fn start(cx: &mut gpui_kit::App) {
 /// Settings › About › "Paste license key": the key on the clipboard.
 pub fn activate_from_clipboard(cx: &mut gpui_kit::App) {
     let typed = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+    // nothing like a key copied: said at once, where the button is, instead of asking the server
+    if normalize_key(&typed).is_none() {
+        with_state(|s| s.message = Some(t!("Panoda lisans anahtarı yok. Ödeme sayfasındaki DSX- ile başlayan anahtarı kopyalayın, sonra Anahtarı yapıştır'a basın.").to_string()));
+        cx.refresh_windows();
+        return;
+    }
     run_in_background(cx, move || activate_work(typed));
 }
 

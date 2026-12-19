@@ -6616,6 +6616,8 @@ fn license_section(p: &Palette) -> Vec<AnyElement> {
     } else if license::key().is_some() {
         h_flex()
             .gap_2()
+            // more time on the same key: the payment page sees which license this PC holds and adds to its end
+            .child(button("lic-extend", p, t!("Lisansı uzat"), |_, cx| license::open_shop(cx)))
             .child(button("lic-remove", p, t!("Bu bilgisayarı kaldır"), |window, cx| {
                 license::deactivate(cx);
                 window.refresh();
@@ -6624,7 +6626,7 @@ fn license_section(p: &Palette) -> Vec<AnyElement> {
     } else {
         h_flex()
             .gap_2()
-            .child(button("lic-buy", p, t!("Lisans al"), |_, _| license::open_shop()))
+            .child(button("lic-buy", p, t!("Lisans al"), |_, cx| license::open_shop(cx)))
             .child(button("lic-paste", p, t!("Anahtarı yapıştır"), |window, cx| {
                 license::activate_from_clipboard(cx);
                 window.refresh();
