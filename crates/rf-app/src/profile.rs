@@ -264,7 +264,7 @@ fn tile(id: &'static str, p: &Palette, icon: L, label: &str, value: String, copy
         .into_any_element()
 }
 
-/// The license's state as the flyout shows it: a pill, a line, and how far through the trial this PC is (0..1).
+/// The license's state as the flyout shows it: a pill, a line, and how much of the trial is left (0..1).
 fn license_state(p: &Palette) -> (String, Hsla, String, Option<f32>) {
     if !license::LIVE {
         return (t!("Ücretsiz").into(), p.accent, t!("DS Explorer şimdilik ücretsiz: her özellik herkese açık.").into(), None);
@@ -272,8 +272,9 @@ fn license_state(p: &Palette) -> (String, Hsla, String, Option<f32>) {
     let (title, desc) = license::describe();
     match license::current() {
         license::Status::Trial { days_left } => {
-            let used = 1. - (days_left as f32 / license::TRIAL_DAYS as f32).clamp(0., 1.);
-            (t!("Deneme").into(), p.accent, title, Some(used))
+            // the bar is the days left (the owner, 2026-12-19): full on the first day, shorter each day after
+            let left = (days_left as f32 / license::TRIAL_DAYS as f32).clamp(0., 1.);
+            (t!("Deneme").into(), p.accent, title, Some(left))
         }
         license::Status::Active { .. } => (t!("Lisanslı").into(), hsla(0.38, 0.6, 0.42, 1.), title, None),
         _ => (t!("Lisans gerekli").into(), p.danger, format!("{title}. {desc}"), None),
@@ -347,14 +348,14 @@ fn render(p: &Palette, ws: WeakEntity<crate::workspace::Workspace>, owner: AnyWi
                 .child(div().px_2().py_0p5().rounded_full().bg(pill_color.opacity(0.16)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(pill_color).child(pill)),
         )
         .child(div().text_sm().text_color(p.text_secondary).child(line));
-    if let Some(used) = progress {
+    if let Some(left) = progress {
         lic = lic.child(
             div()
                 .h(px(6.))
                 .w_full()
                 .rounded_full()
                 .bg(p.border)
-                .child(div().h_full().rounded_full().bg(p.accent).w(relative(used.max(0.02)))),
+                .child(div().h_full().rounded_full().bg(p.accent).w(relative(left.max(0.02)))),
         );
     }
     if license::LIVE {
