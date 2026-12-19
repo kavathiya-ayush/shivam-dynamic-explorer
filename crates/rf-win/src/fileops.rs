@@ -88,6 +88,7 @@ fn needs_shell(op: Op) -> anyhow::Result<()> {
 /// Copies `sources` into `dest_dir` with the shell's engine and the given FOF_* flags (no undo
 /// record unless the flags ask for one).
 pub fn shell_copy(sources: &[PathBuf], dest_dir: &Path, flags: u32) -> anyhow::Result<()> {
+    crate::readonly::check()?;
     needs_shell(Op::Copy)?;
     let (sources, dest_dir) = (sources.to_vec(), dest_dir.to_path_buf());
     engine(Op::Copy, move |life| {
@@ -105,6 +106,7 @@ pub fn shell_copy(sources: &[PathBuf], dest_dir: &Path, flags: u32) -> anyhow::R
 
 /// Copy or move into `dest_dir`. Pasting into the same folder makes "x - Kopya" names.
 pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path) -> anyhow::Result<bool> {
+    crate::readonly::check()?;
     let same_dir = sources.iter().all(|s| s.parent() == Some(dest_dir));
     if kind == Transfer::Move && same_dir {
         return Ok(true); // moving onto itself: no-op
@@ -190,6 +192,7 @@ fn quietly(
 
 /// Delete to the recycle bin (`permanent = false`) or permanently (Windows asks for confirmation).
 pub fn delete(paths: &[PathBuf], permanent: bool) -> anyhow::Result<bool> {
+    crate::readonly::check()?;
     let flags = if permanent { 0 } else { FOF_ALLOWUNDO.0 as u32 | FOFX_RECYCLEONDELETE.0 | FOFX_ADDUNDORECORD.0 };
     delete_through_engine(paths, permanent, flags, quiet_tracker())
 }
@@ -272,6 +275,7 @@ fn remove_device_named(p: &Path) -> std::io::Result<()> {
 }
 
 pub fn rename(path: &Path, new_name: &str) -> anyhow::Result<bool> {
+    crate::readonly::check()?;
     if guard::plan(Op::Rename, guard::shell_present()) == Plan::Own {
         // no shell: the same rename as a plain file call, failing instead of replacing; the app's own undo list records it as before
         let to = path.with_file_name(new_name);
@@ -342,6 +346,7 @@ pub fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// `name`, `name (2)`, … (the caller passes the name in the UI language) — returns the created path.
 pub fn new_folder(dir: &Path, name: &str) -> anyhow::Result<PathBuf> {
+    crate::readonly::check()?;
     let p = unique_name(dir, name, "");
     match std::fs::create_dir(&p) {
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => new_item_by_shell(&p, true)?,
@@ -351,6 +356,7 @@ pub fn new_folder(dir: &Path, name: &str) -> anyhow::Result<PathBuf> {
 }
 
 pub fn new_text_file(dir: &Path, name: &str) -> anyhow::Result<PathBuf> {
+    crate::readonly::check()?;
     let p = unique_name(dir, name, ".txt");
     match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => new_item_by_shell(&p, false)?,
@@ -383,6 +389,7 @@ fn new_item_by_shell(p: &Path, folder: bool) -> anyhow::Result<()> {
 /// create a new folder on a connected phone"). The shell's engine makes it, talking to the device as Explorer does; `item` finds the
 /// phone's folder by walking down to it when the shell does not take its name back (issue 221).
 pub fn new_folder_in_shell(parsing: &str, name: &str) -> anyhow::Result<bool> {
+    crate::readonly::check()?;
     use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
     needs_shell(Op::Copy)?;
     let dir = PathBuf::from(parsing);
@@ -632,6 +639,7 @@ fn perform_tracked(op: &IFileOperation, tracker: Arc<Tracker>, life: Arc<Life>) 
 
 /// `transfer` with in-app progress (no shell progress window).
 pub fn transfer_tracked(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
+    crate::readonly::check()?;
     let same_dir = sources.iter().all(|s| s.parent() == Some(dest_dir));
     if kind == Transfer::Move && same_dir {
         return Ok(true);
@@ -647,6 +655,7 @@ pub fn transfer_tracked(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tr
 /// so Windows' "Are you sure?" is answered here: the user saw both, ours and then Windows' (issue 1498, after 1.1.6 had answered it
 /// only in the pass for items that need administrator rights).
 pub fn delete_tracked(paths: &[PathBuf], permanent: bool, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
+    crate::readonly::check()?;
     let mut flags = if permanent { FOF_NOCONFIRMATION.0 as u32 } else { FOF_ALLOWUNDO.0 as u32 | FOFX_RECYCLEONDELETE.0 | FOFX_ADDUNDORECORD.0 };
     flags |= FOF_SILENT.0 as u32;
     delete_through_engine(paths, permanent, flags, tracker)

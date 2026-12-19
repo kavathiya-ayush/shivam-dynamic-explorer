@@ -868,7 +868,7 @@ impl PropsView {
 
     /// Applies the edits on a helper thread; `close` closes the window when it worked.
     fn apply(&mut self, close: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.busy {
+        if self.busy || crate::license::blocked(cx) {
             return;
         }
         if !self.dirty(cx) {

@@ -176,7 +176,7 @@ pub fn apply(cx: &mut App) {
         return;
     }
     let s = cx.global::<Settings>();
-    let want = s.ferry_enabled.then(|| Started { name: name_of(s), inbox: inbox_of(s).to_string_lossy().into_owned(), auto_accept_trusted: s.ferry_auto_accept_trusted });
+    let want = (s.ferry_enabled && !crate::license::read_only()).then(|| Started { name: name_of(s), inbox: inbox_of(s).to_string_lossy().into_owned(), auto_accept_trusted: s.ferry_auto_accept_trusted });
     let vis = match s.ferry_visibility {
         FerryVisibility::Off => Visibility::Off,
         FerryVisibility::Trusted => Visibility::Trusted,
@@ -435,7 +435,8 @@ fn answer(q: &Question, yes: bool, cx: &mut App) {
     forget_question(&q.key(), cx);
     let Some(n) = cx.global::<Ferry>().nearby.clone() else { return };
     match q {
-        Question::Offer(o) if yes => {
+        // (read-only mode: nothing is received either)
+        Question::Offer(o) if yes && !crate::license::blocked(cx) => {
             let dest = inbox_of(cx.global::<Settings>());
             n.accept(o.id, dest.to_string_lossy().into_owned());
             cx.global_mut::<Ferry>().incoming.insert(o.transfer, o.from_name.clone());
@@ -866,6 +867,9 @@ pub(crate) fn peers(cx: &App) -> Vec<Peer> {
 }
 
 pub(crate) fn send(peer: &Peer, paths: Vec<PathBuf>, cx: &mut App) {
+    if crate::license::blocked(cx) {
+        return;
+    }
     let Some(n) = cx.global::<Ferry>().nearby.clone() else { return };
     match n.send(peer.id.clone(), paths.iter().map(|p| p.to_string_lossy().into_owned()).collect()) {
         Ok(transfer) => track(cx, transfer, format!("{}: {}", t!("Ferry ile gönderiliyor"), peer.name), None),

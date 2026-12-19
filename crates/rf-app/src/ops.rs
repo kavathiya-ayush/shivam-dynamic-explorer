@@ -360,6 +360,9 @@ impl FolderView {
     }
 
     pub fn copy_to_clipboard(&mut self, kind: Transfer, _window: &mut Window, cx: &mut Context<Self>) {
+        if crate::license::blocked(cx) {
+            return;
+        }
         if self.location().path().is_some_and(rf_win::sftp::is_sftp) {
             // (an SFTP item on the clipboard would be pasted as a local path: transfers come later, issue 1379)
             crate::shell_view::sftp_read_only_notice(cx);
@@ -930,6 +933,9 @@ impl FolderView {
     }
 
     pub fn create_new(&mut self, folder: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::license::blocked(cx) {
+            return;
+        }
         // A phone (an MTP device): a folder can be made there by the shell's engine (issue 1615), named first, since items on a
         // device cannot be renamed here yet. A text file still cannot be made there.
         if let rf_core::Location::Shell { parsing, .. } = self.location().clone() {
@@ -978,6 +984,9 @@ impl FolderView {
 
     /// New folder or text file in a folder of the file system (or an archive, or an FTP server), then its rename box.
     pub fn create_new_here(&mut self, folder: bool, cx: &mut Context<Self>) {
+        if crate::license::blocked(cx) {
+            return;
+        }
         if self.shell_read_only(cx) {
             return;
         }
@@ -1123,6 +1132,9 @@ impl FolderView {
     }
 
     pub fn begin_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::license::blocked(cx) {
+            return;
+        }
         if self.shell_read_only(cx) {
             return;
         }
@@ -1741,6 +1753,9 @@ pub(crate) fn drag_paths_out(items: Vec<PathBuf>) {
 impl FolderView {
     /// Second popup listing tags (● = every selected item has it); picking toggles the tag.
     pub fn tag_menu(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if crate::license::blocked(cx) {
+            return;
+        }
         let store = &cx.global::<crate::tags::Tags>().0;
         let items: Vec<ExtraItem> = store
             .defs

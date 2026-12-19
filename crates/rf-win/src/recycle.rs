@@ -291,6 +291,7 @@ pub fn drag_out(owner: HWND, ui_thread: u32, keys: &[String]) -> anyhow::Result<
 /// them is dropped on `dir` with the shell, which restores them there under their own names. Moving the `$R` paths with our own
 /// engine would leave them named `$R…` and leave their `$I` records in the bin. Call on the shell STA thread (`sta::run`).
 pub fn drop_into(owner: HWND, dir: &std::path::Path, bin_paths: &[std::path::PathBuf]) -> anyhow::Result<()> {
+    crate::readonly::check()?;
     // (the shell's file engine does the move: with no shell window it would sit in its own progress window for ever)
     refuse_without_shell(crate::engine_guard::Op::RestoreFromBin)?;
     let keys: Vec<String> = bin_paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
@@ -432,6 +433,7 @@ impl rf_core::recycle_bin::BinBackend for ShellBin {
 /// Empties the bin on all drives. With `confirm == false` no confirmation dialog, progress UI or
 /// sound is shown (the caller is expected to have asked already).
 pub fn empty(confirm: bool) -> anyhow::Result<()> {
+    crate::readonly::check()?;
     ensure_com();
     let flags = if confirm { 0 } else { SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND };
     unsafe { SHEmptyRecycleBinW(None, PCWSTR::null(), flags)? };

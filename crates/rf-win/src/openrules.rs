@@ -78,6 +78,9 @@ pub fn open(path: &Path) -> anyhow::Result<Opened> {
 /// files in this order, so its Previous and Next walk the folder as the list does (`neighbours`, issue 70), unless the settings ask
 /// for the file alone.
 pub fn open_in_order(path: &Path, key: rf_core::sort::SortKey, ascending: bool) -> anyhow::Result<Opened> {
+    if crate::readonly::on() && !crate::readonly::may_open(path) {
+        crate::readonly::check()?;
+    }
     let Some(program) = default_for(path, &rules(), |p| p.is_dir()) else {
         if opens_with_its_folder(path) {
             match crate::neighbours::launch(path, crate::neighbours::sort_property(key), ascending) {
@@ -113,6 +116,9 @@ pub fn together_or_alone(files: Vec<std::path::PathBuf>, own: impl Fn(&Path) -> 
 /// player that keeps one copy running gets them all, not the first one or two: issue 1363), the others one by one. Blocks: call off
 /// the UI thread.
 pub fn open_many(files: Vec<std::path::PathBuf>, sort: SortSpec) {
+    if crate::readonly::on() {
+        return;
+    }
     let rules = rules();
     let own = |f: &Path| default_for(f, &rules, |p| p.is_dir()).is_some() || opens_with_its_folder(f);
     let (together, alone) = together_or_alone(files, own);

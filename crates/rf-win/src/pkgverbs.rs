@@ -526,6 +526,7 @@ pub fn for_items(items: &[PathBuf], background: bool) -> Vec<Shown> {
 
 /// Runs command `id` of the menu [`for_items`] was last asked for. On the shell STA.
 pub fn invoke(id: usize) -> anyhow::Result<()> {
+    crate::readonly::check()?;
     let (cmd, items) = SESSION.with(|s| {
         let s = s.borrow();
         (s.0.get(id).cloned(), s.1.clone())

@@ -456,6 +456,9 @@ impl Render for PhoneSendView {
 /// The context menu's "Telefona gönder (QR kodu)": the files are listed and the server started off the interface thread, then the
 /// window opens. No network, or nothing to send, is said in the window the command came from.
 pub fn start(items: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
+    if crate::license::blocked(cx) {
+        return;
+    }
     let from = window.window_handle();
     cx.spawn(async move |cx| {
         let started = cx

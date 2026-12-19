@@ -437,6 +437,7 @@ pub fn paste_clipboard(dest: &Path, progress: &mut dyn FnMut(Progress), cancel: 
 
 /// [`paste_clipboard`] with what to do about names that are there already.
 pub fn paste_clipboard_with(dest: &Path, clash: Clash, progress: &mut dyn FnMut(Progress), cancel: &AtomicBool) -> anyhow::Result<Pasted> {
+    crate::readonly::check()?;
     /// OLE on this thread for as long as the data object is used (declared before it, so it goes after it).
     struct Ole(bool);
     impl Drop for Ole {

@@ -341,11 +341,11 @@ pub fn describe() -> (String, String) {
     match current() {
         Status::Trial { days_left } => (
             format!("{} {days_left}", t!("Deneme sürümü, kalan gün:")),
-            t!("Deneme süresince her özellik açık. Süre bitince dosyalarınız ve temel işlemler çalışmaya devam eder; ek özellikler için lisans gerekir.").to_string(),
+            t!("Deneme süresince her özellik açık. Süre bitince DS Explorer yalnızca okunur olur: dosyalarınızı görürsünüz, işlemler için lisans gerekir.").to_string(),
         ),
         Status::TrialOver => (
             t!("Deneme süresi bitti").to_string(),
-            t!("Gezinme, açma, kopyalama ve diğer temel işlemler çalışmaya devam eder. Hızlı kopyalama, dönüştürücü ve diğer ek özellikler için bir lisans alın.").to_string(),
+            t!("DS Explorer artık yalnızca okunur: klasörlere girip dosyaları görebilirsiniz. Kopyalama, taşıma, silme, açma ve diğer her şey için bir lisans alın.").to_string(),
         ),
         Status::Active { plan, seats, until } => (
             if plan == "team" { format!("{} · {seats} {}", t!("Ekip lisansı"), t!("bilgisayar")) } else { t!("Lisanslı").to_string() },
@@ -369,6 +369,49 @@ pub fn describe() -> (String, String) {
 /// The paid extras are on: the trial, a valid license, or licenses not in force yet ([`LIVE`]).
 pub fn pro() -> bool {
     !LIVE || current().pro()
+}
+
+/// Read-only mode: the trial or the license has ended (or cannot be trusted: the clock turned back, no check online for 14 days).
+/// Folders can be entered and looked at; nothing is copied, moved, deleted, renamed, made, opened or sent (the owner, 2026-12-19).
+pub fn read_only() -> bool {
+    LIVE && !current().pro()
+}
+
+/// Brings Windows' layer in line with [`read_only`] (rf_win::readonly stops every file operation and every opening there).
+fn apply_lock() {
+    let on = read_only();
+    if rf_win::readonly::on() != on {
+        log::info!("license: read-only mode {}", if on { "on" } else { "off" });
+    }
+    rf_win::readonly::set(on);
+}
+
+/// `true`, after saying why, when read-only mode stops what the user just asked for: `if license::blocked(cx) { return; }` at the
+/// top of an action. One card at a time, with a button that opens the shop.
+pub fn blocked(cx: &mut gpui_kit::App) -> bool {
+    if !read_only() {
+        return false;
+    }
+    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if last.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(4)) {
+        *last = Some(std::time::Instant::now());
+        let (title, _) = describe();
+        crate::status_center::notice(
+            cx,
+            title,
+            t!("DS Explorer şu an yalnızca okunur: klasörlere girip dosyaları görebilirsiniz, ama kopyalama, taşıma, silme, açma ve diğer işlemler bir lisans gerektirir.").to_string(),
+            Some((t!("Lisans al").to_string(), std::rc::Rc::new(|_: &mut gpui_kit::App| open_shop()))),
+        );
+    }
+    true
+}
+
+/// Opens the shop in the browser (off the interface thread: the shell may take a moment).
+pub fn open_shop() {
+    std::thread::spawn(|| {
+        let _ = rf_win::shell::open(std::path::Path::new(SHOP_URL));
+    });
 }
 
 pub fn busy() -> bool {
@@ -559,14 +602,45 @@ fn run_in_background(cx: &mut gpui_kit::App, work: impl FnOnce() + Send + 'stati
     cx.spawn(async move |cx| {
         cx.background_executor().spawn(async move { work() }).await;
         with_state(|s| s.busy = false);
-        cx.update(|cx| cx.refresh_windows());
+        apply_lock();
+        cx.update(|cx| {
+            // Ferry runs only outside read-only mode
+            crate::ferry::apply(cx);
+            cx.refresh_windows();
+        });
     })
     .detach();
 }
 
-/// At the start of the app.
+/// At the start of the app: the lock from what this PC already knows (before the server answers), the server asked, and then the
+/// lock looked at again every few minutes (a trial ends while the app is open) and the lease renewed every few hours.
 pub fn start(cx: &mut gpui_kit::App) {
+    if !LIVE {
+        return;
+    }
+    apply_lock();
     run_in_background(cx, startup_work);
+    cx.spawn(async move |cx| {
+        let mut ticks = 0u32;
+        loop {
+            cx.background_executor().timer(std::time::Duration::from_secs(5 * 60)).await;
+            ticks += 1;
+            let was = rf_win::readonly::on();
+            apply_lock();
+            let renew = ticks % 72 == 0;
+            let changed = was != rf_win::readonly::on();
+            let _ = cx.update(|cx| {
+                if renew {
+                    run_in_background(cx, startup_work);
+                }
+                if changed {
+                    crate::ferry::apply(cx);
+                    cx.refresh_windows();
+                }
+            });
+        }
+    })
+    .detach();
 }
 
 /// Settings › About › "Paste license key": the key on the clipboard.

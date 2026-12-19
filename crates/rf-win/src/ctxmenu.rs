@@ -707,6 +707,7 @@ fn build_ex(owner: HWND, target: &ShellTarget, extended: bool, defer: bool) -> a
 /// Runs command `id` of session `session` (from [`build`]). `screen` is where the menu was
 /// opened (some handlers place their UI there). Call on the shell STA thread.
 pub fn invoke(owner: HWND, session: u64, id: u32, screen: (i32, i32)) -> anyhow::Result<MenuOutcome> {
+    crate::readonly::check()?;
     let Some(s) = take_session(session) else {
         anyhow::bail!("menu session expired");
     };
@@ -724,6 +725,7 @@ pub fn release(session: u64) {
 /// Invokes a canonical verb ("properties", "Windows.ModernShare", "openas"…) on `target`
 /// without showing a menu. Call on the shell STA thread.
 pub fn invoke_verb(owner: HWND, target: &ShellTarget, verb: &str, screen: (i32, i32)) -> anyhow::Result<()> {
+    crate::readonly::check()?;
     let (cm, _, _site) = context_menu_for(owner, target)?;
     unsafe {
         // handlers only answer verbs after QueryContextMenu

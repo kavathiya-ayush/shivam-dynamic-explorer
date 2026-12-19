@@ -626,6 +626,29 @@ pub fn start_with_id(
     work: impl FnOnce(Arc<Tracker>) -> anyhow::Result<bool> + Send + 'static,
     on_done: Option<OnDone>,
 ) -> u64 {
+    // Read-only mode (the trial or license ended): every copy, move, delete, extract, compress and convert starts here, so one
+    // check stops them all and says why (Windows' layer refuses too, for the ways that do not come through here).
+    if crate::license::blocked(cx) {
+        return 0;
+    }
+    start_unchecked(cx, title, work, on_done)
+}
+
+/// A card that only says something: `message` as its error, and optionally one button (read-only mode's "Buy a license"). Not
+/// stopped by read-only mode, since it is how that mode explains itself.
+pub fn notice(cx: &mut App, title: String, message: String, action: Option<ResultAction>) {
+    let id = start_unchecked(cx, title, move |_| Err(anyhow::anyhow!(message)), None);
+    if let Some(a) = action {
+        set_live_action(cx, id, a);
+    }
+}
+
+fn start_unchecked(
+    cx: &mut App,
+    title: String,
+    work: impl FnOnce(Arc<Tracker>) -> anyhow::Result<bool> + Send + 'static,
+    on_done: Option<OnDone>,
+) -> u64 {
     let Some(entity) = cx.try_global::<OpsGlobal>().map(|g| g.0.clone()) else { return 0 };
     let cancel = Arc::new(AtomicBool::new(false));
     let paused = Arc::new(AtomicBool::new(false));

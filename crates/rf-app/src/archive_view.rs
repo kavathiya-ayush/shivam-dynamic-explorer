@@ -699,6 +699,10 @@ const LOOK_FOLLOW_MAX: u64 = 64 << 20;
 /// Sends a DirectLook message for `path`. An item inside an archive is extracted first (in the
 /// background) and DirectLook gets the real file; `follow` (selection moved) skips big members.
 pub fn look_send(path: PathBuf, size: u64, follow: bool) {
+    // read-only mode: files are seen in the list only (no preview of their content)
+    if rf_win::readonly::on() {
+        return;
+    }
     use crate::look::ipc::{Msg, send};
     let msg = move |p: PathBuf| if follow { Msg::Follow(p) } else { Msg::Toggle(p) };
     if path.exists() || split(&path).is_none() {

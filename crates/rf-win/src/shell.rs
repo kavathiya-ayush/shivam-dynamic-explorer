@@ -68,6 +68,7 @@ fn exec_here(path: &Path, verb: Option<&str>, args: Option<&str>) -> anyhow::Res
 /// Starts a program (an `.exe`, a script, a shortcut) with a command line of its own and a working directory: what "Open with" does
 /// for a program the user named. No error box of the shell's: the caller says what went wrong.
 pub fn run_program(program: &Path, args: &str, dir: Option<&Path>) -> anyhow::Result<()> {
+    crate::readonly::check()?;
     off_ui(|| run_program_here(program, args, dir))
 }
 
@@ -132,6 +133,9 @@ fn is_run_dialog_path(path: &Path) -> bool {
 /// which other programs rewrite: 360 Total Security points it at its own program and renames its `DelegateExecute`, after which the
 /// chooser never appeared from dsexplorer while it still did from Explorer (issue 1147, found by the reporter).
 pub fn open(path: &Path) -> anyhow::Result<()> {
+    if crate::readonly::on() && !crate::readonly::may_open(path) {
+        crate::readonly::check()?;
+    }
     // A file straight under `\\server` can only be a shared printer (disk shares are folders): connect it as File Explorer's double
     // click does (issue 2488).
     if path.parent().is_some_and(|p| crate::network::server_root(p).is_some()) && path.to_str().is_some_and(|s| s.starts_with(r"\\")) {
@@ -254,6 +258,7 @@ fn has_class(ext: &str) -> bool {
 /// OAIF_REGISTER_EXT matches the Properties chooser. Without it the right click chooser hid the Always choice on Windows 10
 /// (issue 2528).
 pub fn open_with(path: &Path) -> anyhow::Result<()> {
+    crate::readonly::check()?;
     use windows::Win32::Foundation::ERROR_CANCELLED;
     use windows::Win32::UI::Shell::{OAIF_ALLOW_REGISTRATION, OAIF_EXEC, OAIF_REGISTER_EXT, OPENASINFO, SHOpenWithDialog};
     ensure_com();
@@ -319,6 +324,7 @@ fn terminal_dir_args(program: &str, dir: &str, wt_ps: bool) -> Vec<String> {
 
 /// Opens a terminal in `dir`: the one chosen in Settings, else Windows Terminal if present, else PowerShell.
 pub fn open_terminal(dir: &Path) -> anyhow::Result<()> {
+    crate::readonly::check()?;
     off_ui(|| open_terminal_here(dir))
 }
 
@@ -460,6 +466,7 @@ fn ps_single_quoted(s: &str) -> String {
 /// Opens an elevated terminal in `dir` (Windows asks for permission: UAC). Windows Terminal if
 /// present, else PowerShell. Declining the permission prompt is not an error.
 pub fn open_terminal_admin(dir: &Path) -> anyhow::Result<()> {
+    crate::readonly::check()?;
     off_ui(|| open_terminal_admin_here(dir))
 }
 
@@ -566,6 +573,7 @@ pub fn notify_updated(dir: &std::path::Path) {
 /// apps (SHOpenWithDialog's remarks; issue 1289): the chooser then also opens the file with the app picked, as "Open with" does.
 /// Modal: run it on the STA shell thread.
 pub fn open_with_dialog(owner: windows::Win32::Foundation::HWND, path: &Path) -> anyhow::Result<()> {
+    crate::readonly::check()?;
     use windows::Win32::UI::Shell::{OAIF_ALLOW_REGISTRATION, OAIF_EXEC, OAIF_REGISTER_EXT, OPENASINFO, SHOpenWithDialog};
     ensure_com();
     let file = wide(path);

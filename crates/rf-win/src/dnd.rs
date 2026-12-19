@@ -73,12 +73,14 @@ pub fn data_object(items: &[PathBuf]) -> anyhow::Result<IDataObject> {
 /// `ui_thread` is the id of the thread that owns the window where the drag started; its input
 /// state is attached so this thread can take mouse capture while the button is still down.
 pub fn drag_out(owner: HWND, ui_thread: u32, items: &[PathBuf]) -> anyhow::Result<DROPEFFECT> {
+    crate::readonly::check()?;
     drag_out_allowing(owner, ui_thread, items, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK)
 }
 
 /// [`drag_out`] for files that must not be MOVED by the target: a copy or a link only (the Start panel's recommended files and the
 /// copies of its apps' shortcuts). The target still decides between the two by its own rules.
 pub fn drag_out_copy_only(owner: HWND, ui_thread: u32, items: &[PathBuf]) -> anyhow::Result<DROPEFFECT> {
+    crate::readonly::check()?;
     // The allowed-effects mask binds the OLE targets of other programs, but our own windows take a drop as a plain list of paths and ask
     // `default_transfer`, which moves on the same drive. So the paths are also remembered here, and `default_transfer` copies them.
     mark_copy_only(items, DRAG_LIMIT);
@@ -101,6 +103,7 @@ pub fn drag_out_deferred(
     ui_thread: u32,
     ready: std::thread::JoinHandle<anyhow::Result<Vec<PathBuf>>>,
 ) -> anyhow::Result<DROPEFFECT> {
+    crate::readonly::check()?;
     let resolved = std::sync::Arc::new(std::sync::OnceLock::new());
     let data = deferred_data_object(ready, resolved.clone());
     let r = drag_data(owner, ui_thread, data, DROPEFFECT_COPY | DROPEFFECT_LINK);
