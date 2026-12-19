@@ -621,13 +621,21 @@ pub fn spawn_checks(cx: &mut gpui_kit::App, changed: impl Fn(&mut gpui_kit::App)
             // question in it. None: a Windows notification. Never while a copy, archive or other operation runs (a restart would
             // stop it), and "Later" is not asked again for some hours.
             if let State::Ready(version) = state() {
-                let (window, busy) = cx.update(|cx| {
-                    let window = crate::workspace::main_windows(cx).into_iter().next();
-                    (window, crate::status_center::running_count(cx) > 0)
+                // (a MINIMIZED window is not asked in: the owner, 2026-12-19, saw the question drawn as a band across the screen over
+                // other programs, the window being minimized and its HyperGlass paused; the notification asks instead)
+                let (window, minimized_only, busy) = cx.update(|cx| {
+                    let all = crate::workspace::main_windows(cx);
+                    let shown = all.iter().copied().find(|w| {
+                        w.update(cx, |_, window, _| !rf_win::window::is_minimized(crate::look::window::hwnd_of(window))).unwrap_or(false)
+                    });
+                    (shown, shown.is_none() && !all.is_empty(), crate::status_center::running_count(cx) > 0)
                 });
                 if !busy && offer_due(&version) {
                     match window {
                         Some(w) => cx.update(|cx| offer_in_window(&version, w, cx)),
+                        None if minimized_only => {
+                            let _ = offer_by_notification(&version);
+                        }
                         None if !cx.update(|cx| crate::shell::desktop::window_open(cx)) => {
                             if !offer_by_notification(&version) {
                                 // (no notification can be shown: as before, applied with nothing on the screen)
