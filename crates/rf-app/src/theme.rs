@@ -418,14 +418,6 @@ pub fn black_popups() -> bool {
     crate::settings::theme_override() == crate::settings::ThemePref::Black
 }
 
-/// What an opaque popup paints behind its content: the colour Windows 11 uses for a flyout without transparency.
-pub fn cleartype_popup_fill(p: &Palette) -> Option<Hsla> {
-    if black_popups() {
-        return Some(p.window_bg);
-    }
-    cleartype_solid().then(|| if p.dark { hex(0x2C2C2C) } else { hex(0xF9F9F9) })
-}
-
 /// [`window_material`] for a MAIN window: on a Windows without materials it may still have Acrylic, the old blur behind it, when that
 /// is the chosen material (`settings::main_window_only`, issue 78). Popups never ask this.
 pub fn main_window_material(wanted: WindowBackgroundAppearance) -> WindowBackgroundAppearance {

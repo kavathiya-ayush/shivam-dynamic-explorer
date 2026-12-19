@@ -364,11 +364,6 @@ pub fn describe() -> (String, String) {
     }
 }
 
-/// The paid extras are on: the trial, a valid license, or licenses not in force yet ([`LIVE`]).
-pub fn pro() -> bool {
-    !LIVE || current().pro()
-}
-
 /// Read-only mode: the trial or the license has ended, or the clock was turned back past a time already seen. Folders can be
 /// entered and looked at; nothing is copied, moved, deleted, renamed, made, opened or sent (the owner, 2026-12-19). A PC that only
 /// could not reach the server for 14 days (NeedsCheck: a laptop kept offline) is not locked: its trial or license has not ended.

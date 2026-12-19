@@ -94,7 +94,7 @@ pub fn compress(picture: Picture<'_>, format: PictureFormat, options: &CompressO
     picture.check()?;
     let long = picture.width.max(picture.height);
     let mut side = options.max_side.map_or(long, |m| m.clamp(1, long));
-    let mut smallest: Option<Vec<u8>> = None;
+    let mut smallest: Option<Vec<u8>>;
     loop {
         // (made the size once, then encoded at as many qualities as it takes)
         let resized = sized(picture, side)?;

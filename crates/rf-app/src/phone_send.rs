@@ -506,12 +506,10 @@ fn open_window(server: Server, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     // (named imports: `super::*` brings gpui's own `test` attribute along, and the tests then fail to compile)
-    use super::{Route, Server, new_token, offered, page, route};
+    use super::{Route, Server, new_token, offered, route};
     use std::fs;
     use std::io::{Read, Write};
-    use std::net::{IpAddr, TcpStream};
-    use std::path::{Path, PathBuf};
-    use std::time::Duration;
+    use std::net::TcpStream;
 
     #[test]
     fn only_the_token_reaches_the_files() {

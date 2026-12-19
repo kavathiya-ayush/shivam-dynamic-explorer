@@ -557,7 +557,7 @@ fn jxl_size<R: Read + Seek>(r: &mut R) -> Option<(u32, u32)> {
         Some(v)
     };
     let small = bits(1)? == 1;
-    let mut side = |bits: &mut dyn FnMut(usize) -> Option<u32>| -> Option<u32> {
+    let side = |bits: &mut dyn FnMut(usize) -> Option<u32>| -> Option<u32> {
         if small {
             return Some((bits(5)? + 1) * 8);
         }
