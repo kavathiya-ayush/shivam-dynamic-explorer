@@ -1707,6 +1707,21 @@ fn pdf_pages_menu(items: &[PathBuf]) -> Vec<Item> {
             })
         })
         .collect();
+    // the PDF tools (the owner, 2026-12-19): new files next to the PDFs, the PDFs themselves are not changed
+    use crate::convert_documents::PdfTool;
+    rows.push(Item::Separator);
+    let tool = |label: String, i: L, tool: PdfTool| {
+        let items = items.to_vec();
+        Item::action(label, icon(i), move |_, cx| crate::convert_documents::pdf_tool(cx, items.clone(), tool))
+    };
+    if items.len() > 1 {
+        rows.push(tool(t!("PDF'leri tek PDF'te birleştir").to_string(), L::Layers, PdfTool::Merge));
+    }
+    rows.push(tool(t!("Sayfalara ayır (her sayfa ayrı PDF)").to_string(), L::Scissors, PdfTool::Split));
+    rows.push(tool(t!("Sağa döndür (90°)").to_string(), L::RotateCw, PdfTool::Rotate(90)));
+    rows.push(tool(t!("Sola döndür (90°)").to_string(), L::RotateCw, PdfTool::Rotate(-90)));
+    rows.push(tool(t!("Ters çevir (180°)").to_string(), L::RotateCw, PdfTool::Rotate(180)));
+    rows.push(tool(t!("PDF'i sıkıştır").to_string(), L::Minimize2, PdfTool::Compress));
     rows.push(Item::Separator);
     rows.push(Item::action(t!("Shift+tık: seçenekler"), MenuIcon::None, |_, _| {}).enabled(false));
     rows

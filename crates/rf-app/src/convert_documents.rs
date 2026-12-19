@@ -280,3 +280,104 @@ mod tests {
         assert_eq!(one.notes, ["x"]);
     }
 }
+
+/// The PDF tools of the PDF menu (the owner, 2026-12-19). Each writes new files next to the PDFs; the PDFs themselves stay as they are.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PdfTool {
+    /// All the selected PDFs, in name order, as one.
+    Merge,
+    /// Each page of each PDF as its own file.
+    Split,
+    /// Every page turned by this many degrees (90: clockwise, -90: counter-clockwise, 180).
+    Rotate(i64),
+    Compress,
+}
+
+pub fn pdf_tool(cx: &mut App, mut sources: Vec<PathBuf>, tool: PdfTool) {
+    // (the order the user sees in a folder sorted by name: "2.pdf" before "10.pdf")
+    sources.sort_by(|a, b| rf_convert::natural_cmp(&rf_core::history::display_name(a), &rf_core::history::display_name(b)));
+    let what = match tool {
+        PdfTool::Merge => t!("PDF'ler birleştiriliyor:"),
+        PdfTool::Split => t!("PDF sayfalara ayrılıyor:"),
+        PdfTool::Rotate(_) => t!("PDF döndürülüyor:"),
+        PdfTool::Compress => t!("PDF sıkıştırılıyor:"),
+    };
+    let title = format!("{what} {}", named(&sources));
+    let dirs = dirs_of(&sources);
+    job(cx, title, dirs, move |t| {
+        let mut report = Report::new();
+        let cancelled = || t.cancel.load(Ordering::Relaxed);
+        let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
+        let stem = |p: &PathBuf| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "PDF".into());
+        let dir = |p: &PathBuf| p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+        let mut fail = |p: &PathBuf, e: anyhow::Error| {
+            log::warn!("PDF tool {tool:?}: {}: {e:#}", p.display());
+            report_fail(&mut report, p, e);
+        };
+        match tool {
+            PdfTool::Merge => {
+                let first = &sources[0];
+                let out = rf_convert::pdf_tools::free_path(&dir(first), &format!("{} {}", stem(first), t!("(birleştirilmiş)")), "pdf");
+                if let Err(e) = rf_convert::pdf_tools::merge(&sources, &out, &cancelled, &progress) {
+                    fail(first, e);
+                }
+            }
+            PdfTool::Split => {
+                for (i, p) in sources.iter().enumerate() {
+                    if cancelled() {
+                        break;
+                    }
+                    if sources.len() > 1 {
+                        progress(i as u32, sources.len() as u32, &stem(p));
+                    }
+                    if let Err(e) = rf_convert::pdf_tools::split(p, &dir(p), &cancelled, &|d, n, name| if sources.len() == 1 { progress(d, n, name) }) {
+                        fail(p, e);
+                    }
+                }
+            }
+            PdfTool::Rotate(degrees) => {
+                for (i, p) in sources.iter().enumerate() {
+                    if cancelled() {
+                        break;
+                    }
+                    progress(i as u32, sources.len() as u32, &stem(p));
+                    let out = rf_convert::pdf_tools::free_path(&dir(p), &format!("{} {}", stem(p), t!("(döndürülmüş)")), "pdf");
+                    if let Err(e) = rf_convert::pdf_tools::rotate(p, &out, degrees) {
+                        fail(p, e);
+                    }
+                }
+            }
+            PdfTool::Compress => {
+                let (mut before, mut after, mut same) = (0u64, 0u64, 0usize);
+                for (i, p) in sources.iter().enumerate() {
+                    if cancelled() {
+                        break;
+                    }
+                    progress(i as u32, sources.len() as u32, &stem(p));
+                    let out = rf_convert::pdf_tools::free_path(&dir(p), &format!("{} {}", stem(p), t!("(sıkıştırılmış)")), "pdf");
+                    match rf_convert::pdf_tools::compress(p, &out) {
+                        Ok(Some((b, a))) => {
+                            before += b;
+                            after += a;
+                        }
+                        Ok(None) => same += 1,
+                        Err(e) => fail(p, e),
+                    }
+                }
+                if after > 0 {
+                    report.notes.push(format!("{} → {}", rf_core::organize::summary::size_text(before), rf_core::organize::summary::size_text(after)));
+                }
+                if same > 0 {
+                    report.notes.push(t!("{n} PDF zaten olabildiğince küçük, yeni dosya yazılmadı").replace("{n}", &same.to_string()));
+                }
+            }
+        }
+        report.complete = !cancelled();
+        Ok(report)
+    });
+}
+
+fn report_fail(report: &mut Report, p: &PathBuf, e: anyhow::Error) {
+    let why = if format!("{e:#}").contains("password-protected") { t!("parola korumalı PDF").to_string() } else { format!("{e:#}") };
+    report.failed.push((rf_core::history::display_name(p), why));
+}

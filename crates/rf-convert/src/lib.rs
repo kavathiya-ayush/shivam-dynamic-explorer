@@ -24,6 +24,7 @@ mod doc_write;
 pub mod mp3;
 mod mp3_tables;
 pub mod pdf;
+pub mod pdf_tools;
 pub mod picture_more;
 pub mod table;
 mod table_out;

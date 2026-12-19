@@ -35,6 +35,9 @@ gif = "0.14"
 roxmltree = "0.20"
 flate2.workspace = true
 ttf-parser = "0.25"
+# PDF tools (merge, split, rotate, compress; the owner agreed to it, 2026-12-19): reads and writes existing PDFs, which the writer
+# above cannot. Without its optional parts (threads, dates): it runs only when a PDF tool is used.
+lopdf = { version = "0.48", default-features = false }
 
 [dev-dependencies]
 # (the reference decoder for our own JPEG XL files, as in rf-jxl's tests)
