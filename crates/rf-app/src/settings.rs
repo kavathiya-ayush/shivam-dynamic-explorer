@@ -218,6 +218,32 @@ pub struct BackupPair {
     pub last_ms: i64,
     /// When it runs by itself (the owner, 2026-12-19); by hand only unless chosen.
     pub when: BackupWhen,
+    /// How many older versions of each changed file are kept in the backup (`rf_core::backup::run_keeping`); 0: none, as before.
+    pub keep: u32,
+}
+
+/// A folder whose new pictures are compressed by themselves (the owner, 2026-12-19: `watch_folders`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WatchFolder {
+    pub dir: std::path::PathBuf,
+    pub preset: WatchPreset,
+    /// The subfolder the compressed copies go into, named when the folder was added (in the language of then, so that a change of
+    /// language does not make every picture be compressed again).
+    pub out: String,
+    pub on: bool,
+}
+
+/// How a watched folder's pictures are compressed: the item menu's presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WatchPreset {
+    #[default]
+    Balanced,
+    Smallest,
+    Phone,
+    Under500Kb,
+    Under1Mb,
 }
 
 /// When a folder backup runs without being asked.
@@ -1122,6 +1148,10 @@ pub struct Settings {
     pub lock_relock_minutes: u32,
     /// Home's recent list shows only what was opened, downloaded or copied today (the owner, 2026-12-19: a "Today" view).
     pub home_recent_today: bool,
+    /// Folders whose new pictures are compressed by themselves into a subfolder (Settings › Tools › File organizer; empty: none).
+    pub watch_folders: Vec<WatchFolder>,
+    /// Notes written on files and folders, by path (the owner, 2026-12-19: "quick notes on files"; `notes`).
+    pub file_notes: Vec<(std::path::PathBuf, String)>,
     /// The one-time move from "details" to "adaptive" (0.3.3) has been made.
     pub adaptive_offered: bool,
     /// The one-time turn of "run in the background" to on for a file from before 1.2.0 (`migrate`) has been looked at.
@@ -2078,6 +2108,8 @@ impl Default for Settings {
             locked_items: Vec::new(),
             lock_relock_minutes: 10,
             home_recent_today: false,
+            watch_folders: Vec::new(),
+            file_notes: Vec::new(),
             tip_answered_ms: 0,
             adaptive_offered: false,
             background_offered: false,
@@ -2990,6 +3022,8 @@ impl Settings {
             whats_new_seen: o.whats_new_seen,
             backups: o.backups,
             locked_items: o.locked_items,
+            // (notes are the user's writing, not a setting)
+            file_notes: o.file_notes,
             tip_answered_ms: o.tip_answered_ms,
             adaptive_offered: o.adaptive_offered,
             background_offered: o.background_offered,

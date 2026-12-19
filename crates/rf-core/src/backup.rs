@@ -4,6 +4,10 @@
 //! renamed over it only when whole, so a run that is stopped never leaves a half file in the backup.
 //!
 //! Links and junctions are not followed (they could lead outside the folder, or round in a circle).
+//!
+//! OLDER VERSIONS (the owner, 2026-12-19, when asked for: `keep` > 0). A file that changed is not simply written over: its copy in
+//! the backup first moves into `dest\.dsx-versions\<folder's name>\<the same subfolders>` as `name (2026-12-19 14-32-05).ext`, its
+//! own last-change time, and only the newest `keep` of each file are kept there. [`versions`] lists them for "Previous versions".
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -60,8 +64,94 @@ fn copy_file(from: &Path, to: &Path, modified: Option<SystemTime>) -> std::io::R
     result
 }
 
+/// The folder of the older versions of `source`'s backup in `dest`.
+pub fn versions_root(source: &Path, dest: &Path) -> PathBuf {
+    dest.join(VERSIONS).join(source.file_name().unwrap_or(source.as_os_str()))
+}
+
+/// The folder older versions are kept in, at the top of a backup destination.
+pub const VERSIONS: &str = ".dsx-versions";
+
+/// `name (2026-12-19 14-32-05).ext` for a version of `name.ext` last changed at `when`.
+pub fn version_name(name: &str, when: SystemTime) -> String {
+    let at: chrono::DateTime<chrono::Local> = when.into();
+    let stamp = at.format("%Y-%m-%d %H-%M-%S");
+    match name.rfind('.').filter(|&i| i > 0) {
+        Some(i) => format!("{} ({stamp}){}", &name[..i], &name[i..]),
+        None => format!("{name} ({stamp})"),
+    }
+}
+
+/// Whether `candidate` is a version of `name` written by [`version_name`].
+fn is_version_of(candidate: &str, name: &str) -> bool {
+    let (stem, ext) = match name.rfind('.').filter(|&i| i > 0) {
+        Some(i) => (&name[..i], &name[i..]),
+        None => (name, ""),
+    };
+    // "stem (" + 19 characters of the time + ")" + ext
+    candidate.len() == stem.len() + 2 + 19 + 1 + ext.len()
+        && candidate.starts_with(stem)
+        && candidate[stem.len()..].starts_with(" (")
+        && candidate.ends_with(&format!("){ext}"))
+}
+
+/// The older versions of `name` in the folder `dir`, newest first.
+fn versions_in(dir: &Path, name: &str) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| is_version_of(&e.file_name().to_string_lossy(), name))
+        .map(|e| e.path())
+        .collect();
+    // (the time in the name sorts as text)
+    v.sort();
+    v.reverse();
+    v
+}
+
+/// The copies of `file` (somewhere under `source`) in its backup in `dest`: the backed-up copy first when there is one, then the
+/// older versions, newest first.
+pub fn versions(file: &Path, source: &Path, dest: &Path) -> Vec<PathBuf> {
+    let Ok(rel) = file.strip_prefix(source) else { return Vec::new() };
+    let Some(name) = file.file_name().map(|n| n.to_string_lossy().into_owned()) else { return Vec::new() };
+    let mut out = Vec::new();
+    let current = target_of(source, dest).join(rel);
+    if current.is_file() {
+        out.push(current);
+    }
+    if let Some(sub) = rel.parent() {
+        out.extend(versions_in(&versions_root(source, dest).join(sub), &name));
+    }
+    out
+}
+
+/// Moves the backed-up copy `to` (of the file `rel` in the folder) into the versions folder, and keeps only the newest `keep`.
+fn keep_version(to: &Path, rel: &Path, source: &Path, dest: &Path, keep: usize) -> std::io::Result<Option<(PathBuf, PathBuf)>> {
+    let Some(name) = rel.file_name().map(|n| n.to_string_lossy().into_owned()) else { return Ok(None) };
+    let when = std::fs::metadata(to).and_then(|m| m.modified()).unwrap_or_else(|_| SystemTime::now());
+    let dir = versions_root(source, dest).join(rel.parent().unwrap_or(Path::new("")));
+    std::fs::create_dir_all(&dir)?;
+    let version = dir.join(version_name(&name, when));
+    if version.exists() {
+        // (the same time twice: that version is already kept)
+        std::fs::remove_file(to)?;
+    } else {
+        std::fs::rename(to, &version)?;
+    }
+    for old in versions_in(&dir, &name).into_iter().skip(keep) {
+        let _ = std::fs::remove_file(old);
+    }
+    Ok(Some((version, to.to_path_buf())))
+}
+
 /// Backs `source` up into `dest` (see the top of this file). `progress(files looked at, current name)` is called as it goes.
 pub fn run(source: &Path, dest: &Path, cancelled: &dyn Fn() -> bool, progress: &dyn Fn(usize, &str)) -> std::io::Result<Report> {
+    run_keeping(source, dest, 0, cancelled, progress)
+}
+
+/// [`run`], keeping the newest `keep` older versions of each changed file (0: none, the old copy is written over).
+pub fn run_keeping(source: &Path, dest: &Path, keep: usize, cancelled: &dyn Fn() -> bool, progress: &dyn Fn(usize, &str)) -> std::io::Result<Report> {
     if let Some(why) = refusal(source, dest) {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, why));
     }
@@ -108,12 +198,32 @@ pub fn run(source: &Path, dest: &Path, cancelled: &dyn Fn() -> bool, progress: &
                 report.unchanged += 1;
                 continue;
             }
+            // the copy that is about to be written over goes to the older versions first
+            let mut moved = None;
+            if keep > 0 && to.is_file() {
+                let rel = from.strip_prefix(source).unwrap_or(&from).to_path_buf();
+                match keep_version(&to, &rel, source, dest, keep) {
+                    Ok(m) => moved = m,
+                    Err(e) => {
+                        report.failed.push((from, e.to_string()));
+                        continue;
+                    }
+                }
+            }
             match copy_file(&from, &to, meta.modified().ok()) {
                 Ok(bytes) => {
                     report.copied += 1;
                     report.copied_bytes += bytes;
                 }
-                Err(e) => report.failed.push((from, e.to_string())),
+                Err(e) => {
+                    // (the old copy goes back to its place: the backup is never left with less than it had)
+                    if let Some((version, place)) = moved
+                        && !place.exists()
+                    {
+                        let _ = std::fs::copy(&version, &place);
+                    }
+                    report.failed.push((from, e.to_string()));
+                }
             }
         }
     }
@@ -136,7 +246,7 @@ fn is_reparse(_: &std::fs::Metadata) -> bool {
 mod tests {
     use std::path::Path;
 
-    use super::{refusal, run, target_of};
+    use super::{refusal, run, run_keeping, target_of, version_name, versions};
 
     #[test]
     fn only_new_and_changed_files_are_copied_and_nothing_is_deleted() {
@@ -164,6 +274,41 @@ mod tests {
         assert!(copy.join("2026").join("b.txt").exists(), "a file removed from the folder stays in the backup");
         assert!(!copy.join("a.txt.dsx-part").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn changed_files_keep_their_newest_older_versions() {
+        let root = std::env::temp_dir().join(format!("dsx-backup-versions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (src, dest) = (root.join("Docs"), root.join("Drive"));
+        std::fs::create_dir_all(src.join("sub")).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        let file = src.join("sub").join("note.txt");
+        let base = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_800_000_000);
+        for (i, text) in ["v1", "v2", "v3", "v4"].into_iter().enumerate() {
+            std::fs::write(&file, text).unwrap();
+            let f = std::fs::File::options().write(true).open(&file).unwrap();
+            f.set_modified(base + std::time::Duration::from_secs(60 * i as u64)).unwrap();
+            drop(f);
+            run_keeping(&src, &dest, 2, &|| false, &|_, _| {}).unwrap();
+        }
+        let found = versions(&file, &src, &dest);
+        assert_eq!(found.len(), 3, "the backed-up copy and two older versions: {found:?}");
+        assert_eq!(std::fs::read_to_string(&found[0]).unwrap(), "v4");
+        assert_eq!(std::fs::read_to_string(&found[1]).unwrap(), "v3");
+        assert_eq!(std::fs::read_to_string(&found[2]).unwrap(), "v2");
+        assert!(target_of(&src, &dest).join("sub").join("note.txt").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn version_names_carry_the_time() {
+        let t = std::time::SystemTime::now();
+        let n = version_name("report.final.docx", t);
+        assert!(n.starts_with("report.final (") && n.ends_with(").docx"), "{n}");
+        assert!(super::is_version_of(&n, "report.final.docx"));
+        assert!(!super::is_version_of("report.final.docx", "report.final.docx"));
+        assert!(version_name("README", t).starts_with("README ("));
     }
 
     #[test]

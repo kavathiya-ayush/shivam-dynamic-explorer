@@ -113,6 +113,11 @@ impl Record {
     }
 }
 
+/// A token for a [`Record`] made outside [`run`] (the photo tools' moves): one counter, so that it never equals a run's.
+pub fn new_token() -> u64 {
+    TOKENS.fetch_add(1, Ordering::Relaxed)
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Report {
     pub record: Record,
@@ -187,7 +192,7 @@ impl Recycler for ShellRecycler {
     }
 }
 
-pub(crate) fn on_fixed_drive(path: &Path) -> bool {
+pub fn on_fixed_drive(path: &Path) -> bool {
     let s = path.to_string_lossy();
     let s = s.strip_prefix(r"\\?\").unwrap_or(&s);
     let b = s.as_bytes();

@@ -2342,6 +2342,7 @@ impl FolderView {
                         px(16.),
                         e.link,
                         overlay,
+                        is_dslock(&e.name),
                     ), self.part_frac(ei))).when_some(self.path_of(ei).and_then(|p| crate::tags::first_color(&p, cx)), |d, c| d.child(crate::tags::corner_dot(c, p.card_bg))))
                     .child(name_el)
                     .children(compare_marks.as_ref().and_then(|m| self.compare_mark_of(m, ei)).map(|m| compare::badge(m, vi)))
@@ -5692,7 +5693,7 @@ impl FolderView {
         };
         let overlay = self.overlay_of(ei, visual_px, cx);
         let e = &self.entries[ei as usize];
-        let visual = download_marked(link_marked(visual, visual_px, e.link, overlay), self.part_frac(ei));
+        let visual = download_marked(link_marked(visual, visual_px, e.link, overlay, is_dslock(&e.name)), self.part_frac(ei));
         let rename_input = self.renaming.as_ref().filter(|(i, _)| *i == ei).map(|(_, inp)| inp.clone());
         let renaming_here = rename_input.is_some();
         let label: AnyElement = match rename_input {
@@ -9141,6 +9142,7 @@ impl FolderView {
                             px(16.),
                             e.link,
                             overlay,
+                            is_dslock(&e.name),
                         ), self.part_frac(ei))).map(|d| if names_only {
                             Self::name_target(d, vi, ei, true, hover_select, hand, cx)
                         } else { d.into_any_element() }))
@@ -9820,6 +9822,8 @@ impl FolderView {
     }
 
     fn render_home(&mut self, p: &Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        // (read before `places` borrows `cx`: it may start the background read)
+        let changed_today = if cx.global::<crate::settings::Settings>().home_recent_today { places::changed_today(start_of_today_ms(), cx) } else { Vec::new() };
         let places = self.places.read(cx);
         let pinned = places.pinned.clone();
         let drives = places.drives.clone();
@@ -9838,7 +9842,17 @@ impl FolderView {
         // "Today" (the owner, 2026-12-19): only what was opened, downloaded or copied since midnight
         let today_only = cx.global::<crate::settings::Settings>().home_recent_today;
         let from = if today_only { cleared.max(start_of_today_ms()) } else { cleared };
-        let recent: Vec<places::Recent> = places::recent_without_pub(places.recent.iter().filter(|r| r.used_ms > from).cloned().collect(), &removed);
+        let mut recent: Vec<places::Recent> = places::recent_without_pub(places.recent.iter().filter(|r| r.used_ms > from).cloned().collect(), &removed);
+        if today_only {
+            // and what was saved today in Desktop, Documents and Downloads without being opened from a list (the owner, 2026-12-19)
+            let more = places::recent_without_pub(changed_today.into_iter().filter(|r| r.used_ms > from).collect(), &removed);
+            for r in more {
+                if !recent.iter().any(|x| x.target == r.target) {
+                    recent.push(r);
+                }
+            }
+            recent.sort_by(|a, b| b.used_ms.cmp(&a.used_ms));
+        }
         let recent_off = places.recent_off;
         // every tag with how many items carry it
         let tags: Vec<(u32, String, u32, usize)> = {
@@ -12673,8 +12687,14 @@ fn download_marked(icon: AnyElement, frac: Option<f32>) -> AnyElement {
         .into_any_element()
 }
 
-fn link_marked(icon: AnyElement, size: Pixels, link: bool, overlay: Option<Arc<gpui::RenderImage>>) -> AnyElement {
-    if !link && overlay.is_none() {
+/// Whether `name` is a file locked with a password (`.dslock`, any case).
+fn is_dslock(name: &str) -> bool {
+    let b = name.as_bytes();
+    b.len() > 7 && b[b.len() - 7..].eq_ignore_ascii_case(b".dslock")
+}
+
+fn link_marked(icon: AnyElement, size: Pixels, link: bool, overlay: Option<Arc<gpui::RenderImage>>, locked: bool) -> AnyElement {
+    if !link && overlay.is_none() && !locked {
         return icon;
     }
     let s = (size * 0.3).max(px(8.)).min(px(22.));
@@ -12703,6 +12723,22 @@ fn link_marked(icon: AnyElement, size: Pixels, link: bool, overlay: Option<Arc<g
                 .items_center()
                 .justify_center()
                 .child(Icon::new(L::ArrowUpRight).size(s * 0.85).text_color(gpui::rgb(0x1A73E8))),
+        ))
+        // a file locked with a password (the owner, 2026-12-19): a small padlock at the lower right, light under it for any theme
+        .when(locked, |d| d.child(
+            div()
+                .absolute()
+                .right(px(-1.))
+                .bottom(px(-1.))
+                .size(s)
+                .rounded(px(2.))
+                .bg(gpui::rgb(0xFFFFFF))
+                .border_1()
+                .border_color(gpui::rgba(0x0000_0040))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Icon::new(L::Lock).size(s * 0.8).text_color(gpui::rgb(0xB7791F))),
         ))
         .into_any_element()
 }

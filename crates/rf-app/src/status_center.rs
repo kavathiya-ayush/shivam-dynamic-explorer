@@ -1698,7 +1698,9 @@ pub fn convert_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, format: 
 /// The image compressor (the owner, 2026-12-19): each picture written again smaller next to itself, "name (compressed).jpg"; the
 /// originals are never changed. The card ends with how much smaller the copies are; a picture that cannot be made smaller is left
 /// alone and counted.
-pub fn compress_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, options: rf_convert::compress::CompressOptions) {
+/// `replace`: each original goes to the Recycle Bin and its compressed copy takes its name (on a drive without a Recycle Bin, or
+/// one that would not take the file, both are kept).
+pub fn compress_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, options: rf_convert::compress::CompressOptions, replace: bool) {
     let title = format!("{} {}", t!("Sıkıştırılıyor:"), named(&sources));
     let (reread, noted) = reread_after();
     start_with(cx, title.clone(), move |t| {
@@ -1707,13 +1709,30 @@ pub fn compress_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, options
         let suffix = format!(" {}", t!("(sıkıştırılmış)"));
         let convert = |source: &std::path::Path| rf_win::convert::compress_picture(source, &options, &suffix);
         let outcomes = rf_win::convert::pictures_with(&sources, &t.cancel, &progress, &convert);
-        let (mut before, mut after, mut same) = (0u64, 0u64, 0usize);
+        let (mut before, mut after, mut same, mut kept) = (0u64, 0u64, 0usize, 0usize);
         let mut failed: Vec<(String, String)> = Vec::new();
         for o in &outcomes {
             match &o.result {
                 Ok(new) => {
-                    before += std::fs::metadata(&o.source).map(|m| m.len()).unwrap_or(0);
+                    let old_len = std::fs::metadata(&o.source).map(|m| m.len()).unwrap_or(0);
+                    before += old_len;
                     after += std::fs::metadata(new).map(|m| m.len()).unwrap_or(0);
+                    if replace {
+                        if !rf_win::organize::on_fixed_drive(&o.source) || !rf_win::organize::bin_accepts(rf_win::organize::bin_settings(&o.source), old_len) {
+                            kept += 1;
+                            continue;
+                        }
+                        // the original to the Recycle Bin, then the copy under its name (its own extension when it changed format)
+                        if let Err(e) = fileops::delete_tracked(std::slice::from_ref(&o.source), false, t.clone()) {
+                            failed.push((rf_core::history::display_name(&o.source), format!("{e:#}")));
+                            continue;
+                        }
+                        let ext = new.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+                        let target = o.source.with_extension(&ext);
+                        if !target.exists() {
+                            let _ = rf_win::organize::move_no_replace(new, &target);
+                        }
+                    }
                 }
                 Err(e) if e.downcast_ref::<rf_convert::compress::AlreadySmall>().is_some() => same += 1,
                 Err(e) => {
@@ -1724,7 +1743,12 @@ pub fn compress_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, options
         }
         let mut notes = Vec::new();
         if before > 0 {
-            notes.push(format!("{} → {}", rf_core::organize::summary::size_text(before), rf_core::organize::summary::size_text(after)));
+            // (with how much was saved: the owner, 2026-12-19)
+            let saved = 100u64.saturating_sub(after.saturating_mul(100) / before);
+            notes.push(format!("{} → {} (−{saved}%)", rf_core::organize::summary::size_text(before), rf_core::organize::summary::size_text(after)));
+        }
+        if kept > 0 {
+            notes.push(t!("{n} orijinal Geri Dönüşüm Kutusu'na gidemediği için yerinde kaldı").replace("{n}", &kept.to_string()));
         }
         if same > 0 {
             notes.push(t!("{n} resim zaten küçük, dokunulmadı").replace("{n}", &same.to_string()));
@@ -1774,7 +1798,7 @@ pub(crate) fn lock_error_text(e: &anyhow::Error) -> String {
 /// `rf_core::lock` (AES-256, the password stretched with Argon2id). Each locked copy is opened again and compared with the original
 /// before the original is overwritten and deleted, so nothing is lost when anything fails; the files that failed stay as they were.
 /// The items are kept in Settings' list of locked items.
-pub fn lock_items(cx: &mut App, items: Vec<std::path::PathBuf>, password: String) {
+pub fn lock_items(cx: &mut App, items: Vec<std::path::PathBuf>, password: String, recovery: Option<String>) {
     let title = format!("{} {}", t!("Kilitleniyor:"), named(&items));
     let (reread, noted) = reread_after();
     let listed = items.clone();
@@ -1784,13 +1808,14 @@ pub fn lock_items(cx: &mut App, items: Vec<std::path::PathBuf>, password: String
         let total = files.len() as u32;
         (t.on_progress)(total, 0, Some(t!("Parola hazırlanıyor…").to_string()));
         let key = rf_core::lock::Key::new(&password)?;
+        let recovery = recovery.as_deref().map(rf_core::lock::Key::recovery).transpose()?;
         let mut failed: Vec<(String, String)> = Vec::new();
         for (i, f) in files.iter().enumerate() {
             if t.cancel.load(std::sync::atomic::Ordering::Relaxed) {
                 return Ok(false);
             }
             (t.on_progress)(total, i as u32, Some(rf_core::history::display_name(f)));
-            if let Err(e) = rf_core::lock::lock_file(f, &key, &t.cancel) {
+            if let Err(e) = rf_core::lock::lock_file_with(f, &key, recovery.as_ref(), &t.cancel) {
                 if matches!(e.downcast_ref::<rf_core::lock::LockError>(), Some(rf_core::lock::LockError::Cancelled)) {
                     return Ok(false);
                 }
@@ -1817,6 +1842,44 @@ pub fn lock_items(cx: &mut App, items: Vec<std::path::PathBuf>, password: String
         });
         reread(cx);
     })));
+}
+
+/// "Change password": every locked file of `items` given the password `new` (the current one, or the recovery key, is `old`; it is
+/// tried on the first file before anything is changed).
+pub fn rekey_items(cx: &mut App, items: Vec<std::path::PathBuf>, old: String, new: String) {
+    let title = format!("{} {}", t!("Parola değiştiriliyor:"), named(&items));
+    start_with(cx, title, move |t| {
+        let files = lock_targets(&items, true);
+        let total = files.len() as u32;
+        (t.on_progress)(total, 0, Some(t!("Parola denetleniyor…").to_string()));
+        let mut keys = rf_core::lock::Keys::new(&old);
+        if let Some(first) = files.first() {
+            rf_core::lock::check_password(first, &mut keys).map_err(|e| anyhow::anyhow!("{}", lock_error_text(&e)))?;
+        }
+        (t.on_progress)(total, 0, Some(t!("Parola hazırlanıyor…").to_string()));
+        let key = rf_core::lock::Key::new(&new)?;
+        let mut failed: Vec<(String, String)> = Vec::new();
+        for (i, f) in files.iter().enumerate() {
+            if t.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                return Ok(false);
+            }
+            (t.on_progress)(total, i as u32, Some(rf_core::history::display_name(f)));
+            if let Err(e) = rf_core::lock::change_password(f, &mut keys, &key, &t.cancel) {
+                if matches!(e.downcast_ref::<rf_core::lock::LockError>(), Some(rf_core::lock::LockError::Cancelled)) {
+                    return Ok(false);
+                }
+                log::warn!("change password: {}: {e:#}", f.display());
+                failed.push((rf_core::history::display_name(f), lock_error_text(&e)));
+            }
+        }
+        match failed.first() {
+            Some((name, why)) => anyhow::bail!(
+                "{}",
+                t!("{n} dosyanın parolası değiştirilemedi, eski parolayla kaldı. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+            ),
+            None => Ok(true),
+        }
+    }, None);
 }
 
 /// "Remove password": the locked files of `items` (a folder: every locked file in it) written back as they were and the locked
@@ -1866,14 +1929,14 @@ pub fn unlock_items(cx: &mut App, items: Vec<std::path::PathBuf>, password: Stri
 
 /// A folder backup (`rf_core::backup`): `source` into `dest\<its name>`, only what is new or changed. `on_done` gets whether it ran
 /// to the end (for the backup's "last run" time).
-pub fn run_backup(cx: &mut App, source: std::path::PathBuf, dest: std::path::PathBuf, on_done: Option<OnDone>) {
+pub fn run_backup(cx: &mut App, source: std::path::PathBuf, dest: std::path::PathBuf, keep: usize, on_done: Option<OnDone>) {
     let title = format!("{} {} → {}", t!("Yedekleniyor:"), named(std::slice::from_ref(&source)), short(&dest));
     let (reread, noted) = reread_after();
     start_with(cx, title.clone(), move |t| {
         noted.note_made(std::slice::from_ref(&dest));
         let cancelled = || t.cancel.load(std::sync::atomic::Ordering::Relaxed);
         let progress = |n: usize, name: &str| (t.on_progress)(0, n as u32, Some(name.to_string()));
-        let report = rf_core::backup::run(&source, &dest, &cancelled, &progress)?;
+        let report = rf_core::backup::run_keeping(&source, &dest, keep, &cancelled, &progress)?;
         if let Some(retitle) = &t.retitle {
             let words = t!("{n} dosya kopyalandı ({size}), {same} dosya zaten aynıydı")
                 .replace("{n}", &report.copied.to_string())

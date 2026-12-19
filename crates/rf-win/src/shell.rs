@@ -280,6 +280,13 @@ pub fn properties(path: &Path) -> anyhow::Result<()> {
     exec(path, Some("properties"), None)
 }
 
+/// Shows the Windows properties dialog for the item open at its "Previous Versions" page (Windows' restore points and File History
+/// copies; the owner, 2026-12-19). The properties verb takes the page's name as its parameter; the name is Windows' own, in the
+/// language of Windows, so the English one is given and Windows shows its first page when it does not know it.
+pub fn previous_versions(path: &Path) -> anyhow::Result<()> {
+    exec(path, Some("properties"), Some("Previous Versions"))
+}
+
 /// Settings > Developer tools > "Terminal": the program "Open in Terminal" starts (issue 224), and the Windows Terminal profile it
 /// opens with. Empty program: Windows Terminal, else PowerShell; empty profile: Windows Terminal's default one.
 static TERMINAL: std::sync::Mutex<(String, String)> = std::sync::Mutex::new((String::new(), String::new()));

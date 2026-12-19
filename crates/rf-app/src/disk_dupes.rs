@@ -94,7 +94,14 @@ impl DupesView {
                         v.note = Some(t!("Arama durduruldu.").to_string());
                     } else {
                         let roots = system_roots();
-                        v.ticks = out.groups.iter().map(|g| spare_system(&g.files, keep_newest(&g.files), &roots)).collect();
+                        // similar photos keep the biggest of each group (the sharpest, least squeezed one: the owner, 2026-12-19),
+                        // copies the newest as before
+                        let similar = v.similar;
+                        v.ticks = out
+                            .groups
+                            .iter()
+                            .map(|g| spare_system(&g.files, if similar { keep_largest(&g.files) } else { keep_newest(&g.files) }, &roots))
+                            .collect();
                         v.state = State::Done { folder, out };
                         v.rebuild_rows();
                     }
@@ -314,6 +321,13 @@ fn keepable(files: &[Dup]) -> impl Iterator<Item = (usize, &Dup)> {
 /// Ticks for a group that keep its newest copy (the first of them on a tie) and tick the others.
 pub(crate) fn keep_newest(files: &[Dup]) -> Vec<bool> {
     let keep = keepable(files).max_by(|(i, a), (j, b)| a.modified.cmp(&b.modified).then(j.cmp(i))).map_or(0, |(i, _)| i);
+    (0..files.len()).map(|i| i != keep).collect()
+}
+
+/// Ticks that keep the biggest file of a group of similar photos (the first of them on a tie): of the same picture, the one with the
+/// most bytes is the larger or the less squeezed one.
+pub(crate) fn keep_largest(files: &[Dup]) -> Vec<bool> {
+    let keep = keepable(files).max_by(|(i, a), (j, b)| a.size.cmp(&b.size).then(j.cmp(i))).map_or(0, |(i, _)| i);
     (0..files.len()).map(|i| i != keep).collect()
 }
 
@@ -588,12 +602,21 @@ impl DupesView {
 #[cfg(test)]
 mod tests {
     // (not `super::*`: gpui's `test` macro would take the place of `#[test]`)
-    use super::{keep_in, keep_newest, keep_oldest, may_tick, spare_system};
+    use super::{keep_in, keep_largest, keep_newest, keep_oldest, may_tick, spare_system};
     use rf_win::duplicates::Dup;
     use std::path::Path;
 
     fn dup(path: &str, modified: u64) -> Dup {
         Dup { path: path.into(), modified, links: Vec::new(), size: 0 }
+    }
+
+    #[test]
+    fn of_similar_photos_the_biggest_is_kept() {
+        let mut g = vec![dup(r"C:\p\a.jpg", 3), dup(r"C:\p\b.jpg", 1), dup(r"C:\p\c.jpg", 2)];
+        g[0].size = 200;
+        g[1].size = 900;
+        g[2].size = 900;
+        assert_eq!(keep_largest(&g), vec![true, false, true]);
     }
 
     #[test]

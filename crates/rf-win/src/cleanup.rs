@@ -26,16 +26,27 @@ pub enum Place {
     /// `%SystemRoot%\Prefetch`, what Win+R `prefetch` opens. Windows writes it again as programs start (their first starts after
     /// cleaning are a little slower).
     Prefetch,
+    /// Microsoft Edge's cache of web pages (`%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\Cache`): pictures and scripts of sites
+    /// visited, downloaded again when needed. Cookies, passwords and history are elsewhere and not touched (the owner, 2026-12-19).
+    EdgeCache,
+    /// Google Chrome's, the same.
+    ChromeCache,
+    /// Windows Update's downloaded installers (`%SystemRoot%\SoftwareDistribution\Download`), kept after they were installed. An
+    /// update being installed now has files changed within the hour, which are left.
+    WindowsUpdate,
 }
 
 impl Place {
-    pub const ALL: [Place; 3] = [Place::UserTemp, Place::WindowsTemp, Place::Prefetch];
+    pub const ALL: [Place; 6] = [Place::UserTemp, Place::WindowsTemp, Place::Prefetch, Place::EdgeCache, Place::ChromeCache, Place::WindowsUpdate];
 
     pub fn key(self) -> &'static str {
         match self {
             Place::UserTemp => "user-temp",
             Place::WindowsTemp => "windows-temp",
             Place::Prefetch => "prefetch",
+            Place::EdgeCache => "edge-cache",
+            Place::ChromeCache => "chrome-cache",
+            Place::WindowsUpdate => "windows-update",
         }
     }
 
@@ -45,7 +56,7 @@ impl Place {
 
     /// Only an administrator may change it.
     pub fn needs_admin(self) -> bool {
-        !matches!(self, Place::UserTemp)
+        matches!(self, Place::WindowsTemp | Place::Prefetch | Place::WindowsUpdate)
     }
 
     /// Where it is on this PC (asked of Windows, never taken from a caller).
@@ -54,8 +65,16 @@ impl Place {
             Place::UserTemp => Some(std::env::temp_dir()).filter(|d| d.is_absolute()),
             Place::WindowsTemp => windows_dir().map(|w| w.join("Temp")),
             Place::Prefetch => windows_dir().map(|w| w.join("Prefetch")),
+            Place::EdgeCache => local_app_data().map(|l| l.join(r"Microsoft\Edge\User Data\Default\Cache")),
+            Place::ChromeCache => local_app_data().map(|l| l.join(r"Google\Chrome\User Data\Default\Cache")),
+            Place::WindowsUpdate => windows_dir().map(|w| w.join(r"SoftwareDistribution\Download")),
         }
     }
+}
+
+/// `%LOCALAPPDATA%`, from the environment (the browsers keep their caches under it).
+fn local_app_data() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).filter(|p| p.is_absolute())
 }
 
 #[cfg(windows)]

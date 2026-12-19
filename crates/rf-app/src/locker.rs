@@ -30,7 +30,8 @@ use crate::theme::Palette;
 struct Opened {
     temp: PathBuf,
     locked: PathBuf,
-    key: rf_core::lock::Key,
+    /// What locks it back the way it was (same password and recovery code), without asking again.
+    sealer: rf_core::lock::Sealer,
     at: Instant,
     stamp: Option<(u64, SystemTime)>,
 }
@@ -60,13 +61,13 @@ pub fn init(_cx: &mut App) {
 }
 
 /// Asks a new password twice, then gives it to `then`.
-fn ask_new_password(what: String, then: Rc<dyn Fn(String, &mut App)>, first: Option<String>, window: &mut Window, cx: &mut App) {
+fn ask_new_password(heading: &'static str, what: String, then: Rc<dyn Fn(String, &mut App)>, first: Option<String>, window: &mut Window, cx: &mut App) {
     use crate::prompt::{Button, Kind};
     let again = first.is_some();
-    let title = if again { t!("Parolayı tekrar girin") } else { t!("Parolayla kilitle") };
+    let title = if again { t!("Parolayı tekrar girin") } else { heading };
     let msg = format!(
         "{what} — {}",
-        t!("Dosyalar oldukları yerde şifrelenir. Parolayı unutursanız açılamazlar; kurtarmanın bir yolu yoktur.")
+        t!("Dosyalar oldukları yerde şifrelenir. Parolayı unutursanız yalnızca kurtarma anahtarı açabilir.")
     );
     let label = if again { t!("Kilitle") } else { t!("Devam") };
     crate::prompt::show_secret(
@@ -82,7 +83,7 @@ fn ask_new_password(what: String, then: Rc<dyn Fn(String, &mut App)>, first: Opt
                 match &first {
                     None => {
                         let (w, f) = (what.clone(), then.clone());
-                        window.defer(cx, move |window, cx| ask_new_password(w, f, Some(pw), window, cx));
+                        window.defer(cx, move |window, cx| ask_new_password(heading, w, f, Some(pw), window, cx));
                     }
                     Some(p) if *p == pw => then(pw, cx),
                     Some(_) => return Err(t!("Parolalar eşleşmiyor").into()),
@@ -102,7 +103,7 @@ fn ask_password(title: &'static str, what: String, then: Rc<dyn Fn(String, &mut 
     crate::prompt::show_secret(
         title,
         Some(what),
-        t!("Parola").to_string(),
+        t!("Parola ya da kurtarma anahtarı").to_string(),
         vec![
             Button::new(t!("Tamam"), Kind::Primary, move |text, _, cx| {
                 let pw = text.unwrap_or_default();
@@ -132,7 +133,96 @@ pub fn lock(items: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
         return;
     }
     let what = names(&items);
-    ask_new_password(what, Rc::new(move |pw: String, cx: &mut App| crate::status_center::lock_items(cx, items.clone(), pw)), None, window, cx);
+    let then: Rc<dyn Fn(String, &mut App)> = Rc::new(move |pw: String, cx: &mut App| {
+        let items = items.clone();
+        // (called from the dialog's button, inside its window's update: the next dialog is asked once that is over)
+        cx.defer(move |cx| {
+            if let Some(w) = cx.active_window().or_else(|| crate::workspace::main_windows(cx).into_iter().next()) {
+                let _ = w.update(cx, move |_, window, cx| ask_recovery(items, pw, window, cx));
+            }
+        });
+    });
+    ask_new_password(t!("Parolayla kilitle"), what, then, None, window, cx);
+}
+
+/// After the password: a recovery key, which opens the files when the password is forgotten (the owner, 2026-12-19). It is saved
+/// to a text file the user picks, or copied, or left out.
+fn ask_recovery(items: Vec<PathBuf>, password: String, window: &mut Window, cx: &mut App) {
+    use crate::prompt::{Button, Kind};
+    let code = match rf_core::lock::new_recovery_code() {
+        Ok(c) => c,
+        Err(e) => {
+            log::warn!("recovery code: {e:#}");
+            crate::status_center::lock_items(cx, items, password, None);
+            return;
+        }
+    };
+    let msg = t!("Parolayı unutursanız bu anahtar dosyaları açar. Onu kilitli dosyaların yanında değil, güvenli bir yerde saklayın (başka bir sürücüde ya da kâğıtta). Anahtarı olmayan ve parolası unutulan dosyalar açılamaz.").to_string();
+    let save = {
+        let (items, password, code) = (items.clone(), password.clone(), code.clone());
+        Button::new(t!("Dosyaya kaydet ve kilitle"), Kind::Primary, move |_, _, cx| {
+            let (items, password, code) = (items.clone(), password.clone(), code.clone());
+            let dir = rf_win::KnownFolder::Documents.path().unwrap_or_else(std::env::temp_dir);
+            let rx = cx.prompt_for_new_path(&dir, Some(&format!("{}.txt", t!("DS Explorer kurtarma anahtarı"))));
+            let text = format!(
+                "{}\r\n\r\n{}: {}\r\n{}: {}\r\n\r\n{}\r\n",
+                t!("DS Explorer kurtarma anahtarı"),
+                t!("Kilitlenenler"),
+                names(&items),
+                t!("Anahtar"),
+                code,
+                t!("Parolayı unutursanız: kilitli dosyaya çift tıklayın ya da Güvenlik › Parolayı kaldır'ı seçin ve parola yerine bu anahtarı yazın.")
+            );
+            cx.spawn(async move |cx| {
+                let Ok(Ok(Some(target))) = rx.await else { return };
+                let written = cx.background_spawn(async move { std::fs::write(&target, text) }).await;
+                let _ = cx.update(|cx| match written {
+                    Ok(()) => crate::status_center::lock_items(cx, items, password, Some(code)),
+                    Err(e) => crate::status_center::done_notice(cx, format!("{} {e}", t!("Kurtarma anahtarı kaydedilemedi; hiçbir şey kilitlenmedi."))),
+                });
+            })
+            .detach();
+            Ok(())
+        })
+    };
+    let copy = {
+        let (items, password, code) = (items.clone(), password.clone(), code.clone());
+        Button::new(t!("Kopyala ve kilitle"), Kind::Normal, move |_, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
+            crate::status_center::lock_items(cx, items.clone(), password.clone(), Some(code.clone()));
+            Ok(())
+        })
+    };
+    let without = Button::new(t!("Anahtarsız kilitle"), Kind::Normal, move |_, _, cx| {
+        crate::status_center::lock_items(cx, items.clone(), password.clone(), None);
+        Ok(())
+    });
+    crate::prompt::show(t!("Kurtarma anahtarı"), Some(msg), Some((code, String::new())), vec![save, copy, without, Button::cancel()], window, cx);
+}
+
+/// "Change password…" on `items`: the current password (or the recovery key), then the new one twice. Only each file's password
+/// slot is rewritten; the recovery key, when there is one, keeps working.
+pub fn change_password(items: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
+    if items.is_empty() || crate::license::blocked(cx) {
+        return;
+    }
+    let what = names(&items);
+    let what2 = what.clone();
+    ask_password(
+        t!("Şu anki parola"),
+        what,
+        Rc::new(move |old: String, cx: &mut App| {
+            let (items, what) = (items.clone(), what2.clone());
+            let then: Rc<dyn Fn(String, &mut App)> = Rc::new(move |new: String, cx: &mut App| crate::status_center::rekey_items(cx, items.clone(), old.clone(), new));
+            cx.defer(move |cx| {
+                if let Some(w) = cx.active_window().or_else(|| crate::workspace::main_windows(cx).into_iter().next()) {
+                    let _ = w.update(cx, move |_, window, cx| ask_new_password(t!("Yeni parola"), what, then, None, window, cx));
+                }
+            });
+        }),
+        window,
+        cx,
+    );
 }
 
 /// "Remove password…" on `items` (locked files, or folders with locked files in them).
@@ -188,18 +278,17 @@ pub fn open_locked_anywhere(path: PathBuf, cx: &mut App) {
 
 /// Writes the plain copy of `locked` and opens it (on a worker thread).
 fn open_copy(locked: &Path, password: &str) -> anyhow::Result<()> {
-    let header = rf_core::lock::header_of(locked)?;
-    let key = rf_core::lock::Key::for_header(password, &header)?;
+    let mut keys = rf_core::lock::Keys::new(password);
+    let sealer = rf_core::lock::Sealer::of(locked, &mut keys)?;
     let plain_name = rf_core::lock::plain_path(locked).and_then(|p| p.file_name().map(|n| n.to_owned())).ok_or(rf_core::lock::LockError::NotLocked)?;
     // a folder of its own for each copy: two locked files of the same name can be open at once
     let dir = temp_root().join(format!("{:x}", SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
     std::fs::create_dir_all(&dir)?;
     let temp = dir.join(plain_name);
-    let mut keys = rf_core::lock::Keys::new(password);
     rf_core::lock::decrypt_file(locked, &temp, &mut keys, &AtomicBool::new(false)).inspect_err(|_| {
         let _ = std::fs::remove_dir(&dir);
     })?;
-    let opened = Opened { stamp: stamp(&temp), temp: temp.clone(), locked: locked.to_path_buf(), key, at: Instant::now() };
+    let opened = Opened { stamp: stamp(&temp), temp: temp.clone(), locked: locked.to_path_buf(), sealer, at: Instant::now() };
     OPENED.lock().push(opened);
     rf_win::shell::open(&temp)?;
     Ok(())
@@ -231,7 +320,7 @@ fn relock_due(minutes: u32, all: bool) {
     };
     for o in due {
         if o.temp.exists() && stamp(&o.temp) != o.stamp
-            && let Err(e) = rf_core::lock::relock_into(&o.temp, &o.locked, &o.key, &AtomicBool::new(false))
+            && let Err(e) = rf_core::lock::relock_into(&o.temp, &o.locked, &o.sealer, &AtomicBool::new(false))
         {
             // the changes could not go back: the copy stays (and is listed again), rather than losing the user's work
             log::warn!("relock {}: {e:#}", o.locked.display());
@@ -323,7 +412,9 @@ pub fn menu_items(items: &[PathBuf], single_dir: bool, cx: &App) -> Vec<Item> {
             v.push(Item::action(t!("Kilitli dosyayı aç…"), MenuIcon::Lucide(L::LockOpen), move |w, cx| open_locked(p.clone(), w, cx)));
         }
         let l = items.to_vec();
-        v.push(Item::action(t!("Parolayı kaldır…"), MenuIcon::Lucide(L::KeyRound), move |w, cx| remove_password(l.clone(), w, cx)));
+        v.push(Item::action(t!("Parolayı değiştir…"), MenuIcon::Lucide(L::KeyRound), move |w, cx| change_password(l.clone(), w, cx)));
+        let l = items.to_vec();
+        v.push(Item::action(t!("Parolayı kaldır…"), MenuIcon::Lucide(L::LockOpen), move |w, cx| remove_password(l.clone(), w, cx)));
     }
     // DS Explorer's secure delete (`secure_delete`: written over, then deleted), here beside the lock
     v.push(Item::Separator);

@@ -1418,6 +1418,8 @@ impl Render for Preview {
                     .into_any_element(),
             )
         };
+        // the note written on the item (the owner, 2026-12-19: `notes`), shown with or without the details; a click edits it
+        let col = col.children(crate::notes::note_of(&path, cx).map(|text| crate::notes::preview_card(path.clone(), text, &p)));
         // (the details can be switched off: Settings, "File details in the preview")
         if !cx.global::<crate::settings::Settings>().preview_details {
             return self.with_scrollbar(col.into_any_element());

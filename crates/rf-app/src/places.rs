@@ -1116,3 +1116,68 @@ mod steady_device_tests {
         assert_eq!(super::recycle_icon_state(full), 1);
     }
 }
+
+/// Files changed since midnight in Desktop, Documents and Downloads (top level and one folder down), for Home's "Today": a file
+/// saved or edited today belongs there even when Windows never listed it as recent (the owner, 2026-12-19). Read on a background
+/// thread at most every two minutes; until then the last list (empty at first) is given, and the windows are refreshed when it comes.
+pub fn changed_today(from_ms: i64, cx: &mut App) -> Vec<Recent> {
+    use parking_lot::Mutex;
+    static CACHE: Mutex<(i64, Vec<Recent>, bool)> = Mutex::new((0, Vec::new(), false));
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let (read_at, list, reading) = {
+        let c = CACHE.lock();
+        (c.0, c.1.clone(), c.2)
+    };
+    if !reading && now_ms - read_at > 120_000 {
+        CACHE.lock().2 = true;
+        cx.spawn(async move |cx| {
+            let found = cx
+                .background_spawn(async move {
+                    let mut out = Vec::new();
+                    for k in [KnownFolder::Desktop, KnownFolder::Documents, KnownFolder::Downloads] {
+                        if let Some(dir) = k.path() {
+                            changed_in(&dir, from_ms, 1, &mut out);
+                        }
+                    }
+                    out.sort_by(|a: &Recent, b: &Recent| b.used_ms.cmp(&a.used_ms));
+                    out.truncate(200);
+                    out
+                })
+                .await;
+            *CACHE.lock() = (chrono::Utc::now().timestamp_millis(), found, false);
+            let _ = cx.update(|cx| cx.refresh_windows());
+        })
+        .detach();
+    }
+    list.into_iter().filter(|r| r.used_ms > from_ms).collect()
+}
+
+/// The files of `dir` written after `from_ms`, and of its folders `depth` levels down (hidden and system items and links left out).
+fn changed_in(dir: &std::path::Path, from_ms: i64, depth: u32, out: &mut Vec<Recent>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let Ok(md) = e.metadata() else { continue };
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            // hidden (2), system (4), reparse point (0x400)
+            if md.file_attributes() & 0x406 != 0 {
+                continue;
+            }
+        }
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.eq_ignore_ascii_case("desktop.ini") || name.starts_with('~') {
+            continue;
+        }
+        if md.is_dir() {
+            if depth > 0 {
+                changed_in(&e.path(), from_ms, depth - 1, out);
+            }
+            continue;
+        }
+        let Some(ms) = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64) else { continue };
+        if ms > from_ms {
+            out.push(Recent { name, target: e.path(), used_ms: ms, is_dir: false });
+        }
+    }
+}

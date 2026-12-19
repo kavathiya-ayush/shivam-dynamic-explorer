@@ -14,7 +14,7 @@ use crate::t;
 use crate::theme::Palette;
 
 /// Asks Windows' folder dialog for a folder, then gives it to `then` on the interface thread.
-fn pick_folder(title: &'static str, cx: &mut App, then: impl FnOnce(PathBuf, &mut App) + 'static) {
+pub(crate) fn pick_folder(title: &'static str, cx: &mut App, then: impl FnOnce(PathBuf, &mut App) + 'static) {
     let (tx, rx) = futures::channel::oneshot::channel::<Option<PathBuf>>();
     rf_win::sta::run(move |owner| {
         let _ = tx.send(rf_win::dialogs::pick(owner, title, rf_win::dialogs::Pick::Folder));
@@ -38,7 +38,7 @@ fn add_and_run(source: PathBuf, dest: PathBuf, cx: &mut App) {
         crate::status_center::done_notice(cx, t!("Yedek klasörün kendi içine konamaz; başka bir yer seçin.").to_string());
         return;
     }
-    let pair = BackupPair { source: source.clone(), dest: dest.clone(), last_ms: 0, when: crate::settings::BackupWhen::Manual };
+    let pair = BackupPair { source: source.clone(), dest: dest.clone(), last_ms: 0, when: crate::settings::BackupWhen::Manual, keep: 0 };
     crate::settings::update(cx, |s| {
         if !s.backups.iter().any(|b| b.source == pair.source && b.dest == pair.dest) {
             s.backups.push(pair);
@@ -53,11 +53,13 @@ pub fn run(source: PathBuf, dest: PathBuf, cx: &mut App) {
         return;
     }
     let (s, d) = (source.clone(), dest.clone());
+    let keep = cx.global::<crate::settings::Settings>().backups.iter().find(|b| b.source == source && b.dest == dest).map_or(0, |b| b.keep);
     RUNNING.lock().push((source.clone(), dest.clone()));
     crate::status_center::run_backup(
         cx,
         source,
         dest,
+        keep as usize,
         Some(Box::new(move |ok, cx: &mut App| {
             RUNNING.lock().retain(|(a, b)| !(*a == s && *b == d));
             if ok {
@@ -173,6 +175,11 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         let (s, d) = (b.source.clone(), b.dest.clone());
         let (rs, rd) = (b.source.clone(), b.dest.clone());
         let (ws, wd) = (b.source.clone(), b.dest.clone());
+        let (ks, kd) = (b.source.clone(), b.dest.clone());
+        let keep_label = match b.keep {
+            0 => t!("Eski sürümler: tutulmaz").to_string(),
+            n => t!("Eski sürümler: son {n}").replace("{n}", &n.to_string()),
+        };
         let schedule = match b.when {
             BackupWhen::Manual => t!("Zamanlama: elle"),
             BackupWhen::Daily => t!("Zamanlama: her gün"),
@@ -192,6 +199,18 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                     }
                 });
             }))
+            // (older versions of changed files: none, the last 5, the last 20; a click goes to the next)
+            .child(button(("backup-keep", i), p, keep_label, move |_, cx| {
+                crate::settings::update(cx, |st| {
+                    if let Some(x) = st.backups.iter_mut().find(|x| x.source == ks && x.dest == kd) {
+                        x.keep = match x.keep {
+                            0 => 5,
+                            5 => 20,
+                            _ => 0,
+                        };
+                    }
+                });
+            }))
             .child(button(("backup-run", i), p, t!("Şimdi yedekle"), move |_, cx| run(s.clone(), d.clone(), cx)))
             .child(button(("backup-remove", i), p, t!("Kaldır"), move |_, cx| {
                 crate::settings::update(cx, |st| st.backups.retain(|x| !(x.source == rs && x.dest == rd)));
@@ -207,7 +226,7 @@ mod tests {
     use super::{BackupPair, BackupWhen, due};
 
     fn pair(when: BackupWhen, last_ms: i64) -> BackupPair {
-        BackupPair { source: "C:\\a".into(), dest: "E:\\b".into(), last_ms, when }
+        BackupPair { source: "C:\\a".into(), dest: "E:\\b".into(), last_ms, when, keep: 0 }
     }
 
     #[test]

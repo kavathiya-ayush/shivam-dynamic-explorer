@@ -195,5 +195,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         let refusal = super::refusal(&protected, &r.folder, r.subfolders).map(|w| w.text());
         out.push(rule_card(p, r, i == 0, i + 1 == n, refusal, cx));
     }
+    // folders whose new pictures are compressed by themselves: another thing done to a watched folder (the owner, 2026-12-19)
+    out.extend(crate::watch_folders::section_rows(p, cx));
     out
 }

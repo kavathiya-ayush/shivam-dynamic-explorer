@@ -22,6 +22,11 @@ mod fast_start;
 mod bench_view;
 mod backup;
 mod locker;
+mod versions;
+mod split_join;
+mod photo_tools;
+mod watch_folders;
+mod notes;
 mod cleaner;
 mod welcome;
 mod brand;
@@ -535,6 +540,7 @@ pub(crate) fn activate_main_services(cx: &mut App) {
     organizer::init(cx);
     // locked files opened for viewing: copies a crash left are wiped; scheduled folder backups (the owner, 2026-12-19)
     locker::init(cx);
+    watch_folders::refresh(cx);
     backup::start_schedule(cx);
     // Ferry (off until the user turns it on): only the main process listens
     ferry::init(cx);

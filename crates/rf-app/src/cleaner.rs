@@ -21,7 +21,9 @@ use crate::theme::Palette;
 #[derive(Default)]
 struct State {
     /// The count of each folder, and of the Recycle Bin (items, bytes); `None` until counted.
-    scans: Option<([Scan; 3], (u64, u64))>,
+    scans: Option<([Scan; 6], (u64, u64))>,
+    /// Which of the places are on this PC (a browser that is not installed has no cache to show); known with `scans`.
+    present: [bool; 6],
     counting: bool,
     /// Unticked choices (by default everything is ticked, as the owner does by hand).
     off: Vec<&'static str>,
@@ -42,7 +44,9 @@ struct Done {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
-    f(STATE.lock().get_or_insert_with(State::default))
+    // the browser caches and Windows Update's downloads are added later and start unticked (the owner, 2026-12-19: a new choice is
+    // off until asked for; the three folders and the bin stay ticked as before)
+    f(STATE.lock().get_or_insert_with(|| State { off: vec!["edge-cache", "chrome-cache", "windows-update"], ..State::default() }))
 }
 
 const BIN: &str = "bin";
@@ -66,12 +70,14 @@ fn count(cx: &mut App) {
             .background_executor()
             .spawn(async move {
                 let scans = Place::ALL.map(|p| p.dir().map(|d| rf_win::cleanup::scan(&d)).unwrap_or_default());
+                let present = Place::ALL.map(|p| p.dir().is_some_and(|d| d.is_dir()));
                 let bin = rf_win::recycle::info().unwrap_or((0, 0));
-                (scans, bin)
+                (scans, bin, present)
             })
             .await;
         with(|s| {
-            s.scans = Some(found);
+            s.scans = Some((found.0, found.1));
+            s.present = found.2;
             s.counting = false;
         });
         let _ = cx.update(|cx| cx.refresh_windows());
@@ -84,7 +90,8 @@ fn clean(window: &mut Window, cx: &mut App) {
     if with(|s| s.cleaning) || crate::license::blocked(cx) {
         return;
     }
-    let places: Vec<Place> = Place::ALL.into_iter().filter(|p| on(p.key())).collect();
+    let present = with(|s| if s.scans.is_some() { s.present } else { [true; 6] });
+    let places: Vec<Place> = Place::ALL.into_iter().enumerate().filter(|(i, p)| on(p.key()) && present[*i]).map(|(_, p)| p).collect();
     let bin = on(BIN);
     if places.is_empty() && !bin {
         return;
@@ -167,6 +174,9 @@ fn place_name(p: Place) -> &'static str {
         Place::UserTemp => t!("Geçici dosyalarınız (%temp%)"),
         Place::WindowsTemp => t!("Windows geçici dosyaları (temp)"),
         Place::Prefetch => t!("Prefetch"),
+        Place::EdgeCache => t!("Microsoft Edge önbelleği"),
+        Place::ChromeCache => t!("Google Chrome önbelleği"),
+        Place::WindowsUpdate => t!("Windows Update artıkları"),
     }
 }
 
@@ -175,6 +185,8 @@ fn place_desc(p: Place) -> &'static str {
         Place::UserTemp => t!("Programların sizin için bıraktığı geçici dosyalar."),
         Place::WindowsTemp => t!("Windows'un ve kurulumların geçici dosyaları. Yönetici izni ister."),
         Place::Prefetch => t!("Windows'un programları hızlı açmak için tuttuğu notlar. Windows bunları yeniden yazar; programların ilk açılışı biraz yavaş olabilir. Yönetici izni ister."),
+        Place::EdgeCache | Place::ChromeCache => t!("Ziyaret ettiğiniz sitelerin resimleri ve betikleri; gerektiğinde yeniden indirilir. Çerezler, parolalar ve geçmiş silinmez. Tarayıcı açıksa kullandığı dosyalar bırakılır."),
+        Place::WindowsUpdate => t!("Kurulmuş güncellemelerin indirilen dosyaları. Kurulmakta olan bir güncellemenin dosyaları bırakılır. Yönetici izni ister."),
     }
 }
 
@@ -194,7 +206,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
 
     // the headline: what can be freed, and the one button
     let known: u64 = scans.map_or(0, |(sc, bin)| {
-        Place::ALL.iter().zip(sc.iter()).filter(|(p, _)| on(p.key())).map(|(_, s)| s.bytes).sum::<u64>() + if on(BIN) { bin.1 } else { 0 }
+        Place::ALL.iter().zip(sc.iter()).filter(|(p, s)| on(p.key()) && s.readable).map(|(_, s)| s.bytes).sum::<u64>() + if on(BIN) { bin.1 } else { 0 }
     });
     let headline = match (scans, cleaning) {
         (_, true) => t!("Temizleniyor…").to_string(),
@@ -228,7 +240,12 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
 
     // what is cleaned
     v.push(section(p, t!("Temizlenecekler")));
+    let present = with(|s| s.present);
     for (i, place) in Place::ALL.into_iter().enumerate() {
+        // a place that is not on this PC (no Chrome, say) is not shown once counted
+        if scans.is_some() && !present[i] {
+            continue;
+        }
         let key = place.key();
         let found = scans.map(|(sc, _)| found_text(&sc[i])).unwrap_or_else(|| t!("Sayılıyor…").to_string());
         let desc = format!("{}\n{found}", place_desc(place));

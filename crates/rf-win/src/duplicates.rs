@@ -79,7 +79,8 @@ pub struct Dup {
     /// Last write time (FILETIME, 100 ns since 1601) when it was read: a file that no longer has it has changed since.
     pub modified: u64,
     /// Other names (hard links) of this very file found by the search; they are not copies and free nothing.
-    pub links: Vec<PathBuf>,    /// The file's own size when it differs from its group's (similar photos are not the same size); 0: the group's.
+    pub links: Vec<PathBuf>,
+    /// The file's own size when it differs from its group's (similar photos are not the same size); 0: the group's.
     pub size: u64,
 }
 

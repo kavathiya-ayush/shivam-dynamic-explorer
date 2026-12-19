@@ -3,6 +3,7 @@
 pub mod ical;
 pub mod backup;
 pub mod lock;
+pub mod split;
 pub mod similar;
 pub mod addrcmd;
 pub mod entry;

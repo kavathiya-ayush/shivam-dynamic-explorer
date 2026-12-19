@@ -361,6 +361,14 @@ fn note_setting(title: &str, desc: Option<&str>) {
 /// do not hold: the search finds the setting by them too, in English and in Turkish. Keyed by the setting's title (its Turkish
 /// source text, as drawn); a test checks that every title still exists.
 const SEARCH_WORDS: &[(&str, &str)] = &[
+    // (the owner, 2026-12-19: "in appearance i cant find the background image": the words people use for it)
+    ("Arka plan resmi", "wallpaper background image picture photo desktop duvar kağıdı resim fotoğraf"),
+    ("Parolayla kilitleme", "password lock encrypt protect secure hide private folder file parola şifre kilit şifrele koru gizle"),
+    ("Sürücüleri kilitleme", "bitlocker drive usb pendrive encrypt password lock sürücü şifrele parola kilit"),
+    ("Açılan kilitli dosya yeniden kilitlensin", "relock auto lock timeout password yeniden kilitle otomatik süre"),
+    ("Microsoft Edge önbelleği", "browser cache clean junk free space tarayıcı önbellek temizle çöp yer aç"),
+    ("Google Chrome önbelleği", "browser cache clean junk free space tarayıcı önbellek temizle çöp yer aç"),
+    ("Windows Update artıkları", "update leftovers softwaredistribution clean free space güncelleme temizle yer aç"),
     ("Varsayılan ayarları geri yükle", "reset restore default factory settings undo all changes sıfırla fabrika varsayılan geri al"),
     ("Arka plan malzemesi", "glass transparent see-through blur acrylic mica solid screenshot screen sharing cam şeffaf saydam bulanık ekran görüntüsü paylaşım"),
     ("Açılır menü malzemesi", "glass transparent blur right-click context menu cam şeffaf saydam sağ tık"),

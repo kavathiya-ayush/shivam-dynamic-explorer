@@ -325,10 +325,156 @@ pub fn prepare_exif(raw: &[u8], mode: Metadata) -> Option<Vec<u8>> {
     Some(t.d)
 }
 
+/// The entry of `tag` in the IFD at `ifd`: where its 12 bytes start.
+fn entry_of(t: &Tiff, ifd: usize, tag: u16) -> Option<usize> {
+    let n = t.u16(ifd)? as usize;
+    (0..n).map(|i| ifd + 2 + i * 12).find(|&e| t.u16(e) == Some(tag))
+}
+
+fn tiff_of(raw: &[u8]) -> Option<Tiff> {
+    let raw = raw.strip_prefix(b"Exif\0\0").unwrap_or(raw);
+    let little = match raw.get(..2)? {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    Some(Tiff { d: raw.to_vec(), little })
+}
+
+/// When the picture was taken, from its EXIF note `raw` (as [`read_exif`] gives it): (year, month, day, hour, minute, second) of
+/// "date taken" (DateTimeOriginal), else "digitized", else the note's own date; `None` when it has none (the owner, 2026-12-19:
+/// renaming and sorting photos by the day they were taken).
+pub fn date_taken(raw: &[u8]) -> Option<(i32, u32, u32, u32, u32, u32)> {
+    let t = tiff_of(raw)?;
+    let ifd0 = t.u32(4)? as usize;
+    let exif = entry_of(&t, ifd0, 0x8769).and_then(|e| t.u32(e + 8)).map(|o| o as usize);
+    let tries = [(exif, 0x9003u16), (exif, 0x9004), (Some(ifd0), 0x0132)];
+    for (ifd, tag) in tries {
+        let Some(ifd) = ifd else { continue };
+        let Some(e) = entry_of(&t, ifd, tag) else { continue };
+        let count = t.u32(e + 4)? as usize;
+        if t.u16(e + 2) != Some(2) || count < 19 {
+            continue;
+        }
+        let at = t.u32(e + 8)? as usize;
+        let Some(text) = t.d.get(at..at + 19).and_then(|b| std::str::from_utf8(b).ok()) else { continue };
+        // "YYYY:MM:DD HH:MM:SS"
+        let num = |r: std::ops::Range<usize>| text.get(r).and_then(|s| s.trim().parse::<u32>().ok());
+        let (Some(y), Some(mo), Some(d), Some(h), Some(mi), Some(s)) = (num(0..4), num(5..7), num(8..10), num(11..13), num(14..16), num(17..19)) else { continue };
+        if y < 1900 || !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || s > 60 {
+            continue;
+        }
+        return Some((y as i32, mo, d, h, mi, s.min(59)));
+    }
+    None
+}
+
+/// The bytes of the JPEG file `data` with the place the picture was taken at blanked in its EXIF note, at the same length, so that
+/// the picture itself is not encoded again and loses nothing (the owner, 2026-12-19: "remove location before sharing"). `None` when
+/// it is not a JPEG, or its note says no place.
+pub fn jpeg_without_location(data: &[u8]) -> Option<Vec<u8>> {
+    if data.get(..2)? != [0xFF, 0xD8] {
+        return None;
+    }
+    let mut i = 2;
+    while i + 4 <= data.len() {
+        if data[i] != 0xFF {
+            return None;
+        }
+        let m = data[i + 1];
+        if m == 0xFF {
+            i += 1;
+            continue;
+        }
+        if m == 0x01 || (0xD0..=0xD8).contains(&m) {
+            i += 2;
+            continue;
+        }
+        // (the picture's data starts, or the file ends: the notes come before)
+        if m == 0xDA || m == 0xD9 {
+            return None;
+        }
+        let len = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
+        let (start, end) = (i + 4, i + 2 + len);
+        if len < 2 || end > data.len() {
+            return None;
+        }
+        if m == 0xE1 && data[start..end].starts_with(b"Exif\0\0") {
+            let mut t = tiff_of(&data[start + 6..end])?;
+            let ifd0 = t.u32(4)? as usize;
+            let gps = t.u32(entry_of(&t, ifd0, 0x8825)? + 8)? as usize;
+            if t.u16(gps)? == 0 {
+                return None;
+            }
+            t.blank_gps(gps)?;
+            let mut out = data.to_vec();
+            out[start + 6..end].copy_from_slice(&t.d);
+            return Some(out);
+        }
+        i = end;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use image::AnimationDecoder;
+
+    /// A small JPEG note: IFD0 with an EXIF pointer and a GPS pointer; the EXIF IFD with "date taken"; a GPS IFD with a latitude.
+    fn exif_with_date_and_place() -> Vec<u8> {
+        let mut d = Vec::new();
+        d.extend_from_slice(b"II\x2a\x00");
+        d.extend_from_slice(&8u32.to_le_bytes());
+        // IFD0 at 8: 2 entries, then next = 0 (8 + 2 + 24 + 4 = 38)
+        d.extend_from_slice(&2u16.to_le_bytes());
+        d.extend_from_slice(&0x8769u16.to_le_bytes());
+        d.extend_from_slice(&4u16.to_le_bytes());
+        d.extend_from_slice(&1u32.to_le_bytes());
+        d.extend_from_slice(&38u32.to_le_bytes());
+        d.extend_from_slice(&0x8825u16.to_le_bytes());
+        d.extend_from_slice(&4u16.to_le_bytes());
+        d.extend_from_slice(&1u32.to_le_bytes());
+        d.extend_from_slice(&76u32.to_le_bytes());
+        d.extend_from_slice(&0u32.to_le_bytes());
+        // EXIF IFD at 38: 1 entry (date taken, ASCII 20 at 56), next = 0 → 38 + 2 + 12 + 4 = 56
+        d.extend_from_slice(&1u16.to_le_bytes());
+        d.extend_from_slice(&0x9003u16.to_le_bytes());
+        d.extend_from_slice(&2u16.to_le_bytes());
+        d.extend_from_slice(&20u32.to_le_bytes());
+        d.extend_from_slice(&56u32.to_le_bytes());
+        d.extend_from_slice(&0u32.to_le_bytes());
+        d.extend_from_slice(b"2026:12:19 14:32:05\0");
+        // GPS IFD at 76: 1 entry (latitude, 3 rationals at 94), next = 0
+        d.extend_from_slice(&1u16.to_le_bytes());
+        d.extend_from_slice(&2u16.to_le_bytes());
+        d.extend_from_slice(&5u16.to_le_bytes());
+        d.extend_from_slice(&3u32.to_le_bytes());
+        d.extend_from_slice(&94u32.to_le_bytes());
+        d.extend_from_slice(&0u32.to_le_bytes());
+        for v in [21u32, 1, 10, 1, 30, 1] {
+            d.extend_from_slice(&v.to_le_bytes());
+        }
+        d
+    }
+
+    #[test]
+    fn the_date_taken_is_read_and_the_place_blanked_in_place() {
+        let tiff = exif_with_date_and_place();
+        assert_eq!(date_taken(&tiff), Some((2026, 12, 19, 14, 32, 5)));
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        jpeg.extend_from_slice(&((tiff.len() + 6 + 2) as u16).to_be_bytes());
+        jpeg.extend_from_slice(b"Exif\0\0");
+        jpeg.extend_from_slice(&tiff);
+        jpeg.extend_from_slice(&[0xFF, 0xDA, 0x00, 0x02, 1, 2, 3, 0xFF, 0xD9]);
+        let clean = jpeg_without_location(&jpeg).expect("it had a place");
+        assert_eq!(clean.len(), jpeg.len(), "the same length: nothing encoded again");
+        let at = 4 + 2 + 6;
+        assert!(!clean[at + 94..at + 94 + 24].iter().any(|&b| b != 0), "the latitude is gone");
+        assert_eq!(date_taken(&clean[at..clean.len() - 9]), Some((2026, 12, 19, 14, 32, 5)), "the date stays");
+        assert!(jpeg_without_location(&clean).is_none(), "nothing left to take away");
+        assert!(jpeg_without_location(b"not a jpeg").is_none());
+    }
 
     fn sample(w: u32, h: u32) -> Vec<u8> {
         (0..w * h).flat_map(|i| [(i % w * 255 / w) as u8, (i / w * 255 / h) as u8, 90, 255]).collect()

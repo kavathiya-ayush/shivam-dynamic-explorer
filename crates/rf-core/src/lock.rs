@@ -5,17 +5,24 @@
 //! THE FORMAT. A header, then the content in chunks of 1 MiB, each sealed with AES-256-GCM:
 //!
 //! ```text
-//! "DSLOCK" 01 00 | m_cost u32 | t_cost u32 | p_cost u32 (little-endian) | salt [16] | nonce prefix [7] | chunk…
+//! "DSLOCK" 02 00 | m_cost u32 | t_cost u32 | p_cost u32 (little-endian) | salt [16] | nonce prefix [7]
+//!   | password slot [60] | has recovery u8 | recovery salt [16] | recovery slot [60] | chunk…
 //! ```
 //!
-//! The key is Argon2id of the password with the salt (64 MiB, 3 passes: a guess costs a fraction of a second, so trying a list of
-//! passwords takes years, not minutes). A chunk's nonce is the prefix, its number (u32, big-endian) and a byte that is 1 on the
-//! last chunk only, and the header is each chunk's associated data: a chunk moved, dropped, cut off at the end or a header changed
-//! fails its tag (the STREAM construction). The files of one folder share one salt, so the slow key is made once per folder.
+//! Each file has a random key of its own (the data key) that seals its chunks. The data key is stored twice, sealed: once with the
+//! key made from the password (Argon2id of it with the salt, 64 MiB and 3 passes: a guess costs a fraction of a second, so trying a
+//! list of passwords takes years, not minutes), and once, when the user asked for one, with the key made from a recovery code (a
+//! random 32-letter code the user keeps somewhere safe: the owner, 2026-12-19, a forgotten password need not be the end). A slot is
+//! a nonce [12] and the sealed data key [48]. Changing the password rewrites only the password slot; the content is not touched.
+//!
+//! A chunk's nonce is the prefix, its number (u32, big-endian) and a byte that is 1 on the last chunk only, and the magic and the
+//! prefix are each chunk's associated data: a chunk moved, dropped or cut off at the end fails its tag (the STREAM construction).
+//! The files of one folder share one salt, so the slow password key is made once per folder.
 //!
 //! SAFETY OF THE DATA. A file is locked into a `.part` beside it, which is then decrypted again and compared with the original byte
 //! for byte; only then does it take its name and the original is overwritten and deleted. A crash or a full disk at any point
-//! leaves the original whole. Unlocking writes the plain file the same way before the locked one goes.
+//! leaves the original whole. Unlocking writes the plain file the same way before the locked one goes; a new password is written
+//! into a copy that takes the locked file's place in one step.
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Read, Write};
@@ -28,10 +35,15 @@ use anyhow::{Context, Result, anyhow, bail};
 
 /// The extension of a locked file.
 pub const EXT: &str = "dslock";
-const MAGIC: &[u8; 8] = b"DSLOCK\x01\x00";
-const HEADER: usize = 8 + 12 + 16 + 7;
+const MAGIC: &[u8; 8] = b"DSLOCK\x02\x00";
+const SLOT: usize = 12 + 32 + 16;
+const HEADER: usize = 8 + 12 + 16 + 7 + SLOT + 1 + 16 + SLOT;
 const CHUNK: usize = 1 << 20;
 const TAG: usize = 16;
+/// The costs of a recovery code's key: the code is random (160 bits), so it needs no slow key to be safe from guessing.
+const REC_PARAMS: Params = Params { m_kib: 1024, t: 1, p: 1 };
+/// The letters of a recovery code (base32: A to Z and 2 to 7).
+const REC_ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 /// What went wrong in a way the user is told about in words of their own.
 #[derive(Debug, thiserror::Error)]
@@ -71,6 +83,9 @@ pub struct Header {
     pub params: Params,
     pub salt: [u8; 16],
     prefix: [u8; 7],
+    pw_slot: [u8; SLOT],
+    /// The recovery code's salt and slot, when the file has one.
+    rec: Option<([u8; 16], [u8; SLOT])>,
 }
 
 impl Header {
@@ -82,6 +97,13 @@ impl Header {
         b[16..20].copy_from_slice(&self.params.p.to_le_bytes());
         b[20..36].copy_from_slice(&self.salt);
         b[36..43].copy_from_slice(&self.prefix);
+        b[43..43 + SLOT].copy_from_slice(&self.pw_slot);
+        let at = 43 + SLOT;
+        if let Some((salt, slot)) = self.rec {
+            b[at] = 1;
+            b[at + 1..at + 17].copy_from_slice(&salt);
+            b[at + 17..at + 17 + SLOT].copy_from_slice(&slot);
+        }
         b
     }
 
@@ -98,7 +120,34 @@ impl Header {
         salt.copy_from_slice(&b[20..36]);
         let mut prefix = [0u8; 7];
         prefix.copy_from_slice(&b[36..43]);
-        Ok(Header { params, salt, prefix })
+        let mut pw_slot = [0u8; SLOT];
+        pw_slot.copy_from_slice(&b[43..43 + SLOT]);
+        let at = 43 + SLOT;
+        let rec = match b[at] {
+            0 => None,
+            1 => {
+                let mut rs = [0u8; 16];
+                rs.copy_from_slice(&b[at + 1..at + 17]);
+                let mut slot = [0u8; SLOT];
+                slot.copy_from_slice(&b[at + 17..at + 17 + SLOT]);
+                Some((rs, slot))
+            }
+            _ => return Err(LockError::Damaged.into()),
+        };
+        Ok(Header { params, salt, prefix, pw_slot, rec })
+    }
+
+    /// Whether the file can also be opened with a recovery code.
+    pub fn has_recovery(&self) -> bool {
+        self.rec.is_some()
+    }
+
+    /// The associated data of every chunk: the parts of the header that the password does not change.
+    fn aad(&self) -> [u8; 15] {
+        let mut a = [0u8; 15];
+        a[..8].copy_from_slice(MAGIC);
+        a[8..].copy_from_slice(&self.prefix);
+        a
     }
 }
 
@@ -107,7 +156,14 @@ fn random<const N: usize>() -> Result<[u8; N]> {
     <[u8; N]>::try_generate().map_err(|e| anyhow!("the system gave no random numbers: {e}"))
 }
 
-/// The key made from a password; it is wiped from memory when dropped.
+fn wipe(bytes: &mut [u8]) {
+    for b in bytes.iter_mut() {
+        // (volatile: the compiler must not leave the write out because the bytes are not read again)
+        unsafe { std::ptr::write_volatile(b, 0) };
+    }
+}
+
+/// The key made from a password (or a recovery code); it is wiped from memory when dropped.
 pub struct Key {
     key: [u8; 32],
     salt: [u8; 16],
@@ -116,10 +172,7 @@ pub struct Key {
 
 impl Drop for Key {
     fn drop(&mut self) {
-        for b in self.key.iter_mut() {
-            // (volatile: the compiler must not leave the write out because the key is not read again)
-            unsafe { std::ptr::write_volatile(b, 0) };
-        }
+        wipe(&mut self.key);
     }
 }
 
@@ -138,6 +191,12 @@ impl Key {
         Self::derive(password, random()?, Params::DEFAULT)
     }
 
+    /// The key of a recovery code (made with [`new_recovery_code`]) for locking something new.
+    pub fn recovery(code: &str) -> Result<Key> {
+        let code = recovery_code(code).context("not a recovery code")?;
+        Self::derive(&code, random()?, REC_PARAMS)
+    }
+
     /// The key of `password` for a file with `header`.
     pub fn for_header(password: &str, header: &Header) -> Result<Key> {
         Self::derive(password, header.salt, header.params)
@@ -151,9 +210,76 @@ impl Key {
     fn cipher(&self) -> Aes256Gcm {
         Aes256Gcm::new_from_slice(&self.key).expect("an AES-256 key is 32 bytes")
     }
+
+    /// `data` sealed into a slot.
+    fn seal(&self, data: &DataKey, what: &[u8]) -> Result<[u8; SLOT]> {
+        let n: [u8; 12] = random()?;
+        let nonce = aes_gcm::aead::Nonce::<Aes256Gcm>::try_from(&n[..]).expect("a GCM nonce is 12 bytes");
+        let sealed = self.cipher().encrypt(&nonce, Payload { msg: &data.0, aad: what }).map_err(|_| anyhow!("encryption failed"))?;
+        let mut slot = [0u8; SLOT];
+        slot[..12].copy_from_slice(&n);
+        slot[12..].copy_from_slice(&sealed);
+        Ok(slot)
+    }
+
+    /// The data key in `slot`, when this key opens it.
+    fn open(&self, slot: &[u8; SLOT], what: &[u8]) -> Option<DataKey> {
+        let nonce = aes_gcm::aead::Nonce::<Aes256Gcm>::try_from(&slot[..12]).ok()?;
+        let mut plain = self.cipher().decrypt(&nonce, Payload { msg: &slot[12..], aad: what }).ok()?;
+        let mut k = [0u8; 32];
+        let ok = plain.len() == 32;
+        if ok {
+            k.copy_from_slice(&plain);
+        }
+        wipe(&mut plain);
+        ok.then_some(DataKey(k))
+    }
 }
 
-/// Keys already made in one run, by salt: a folder's thousand files share one salt and the slow derivation is done once.
+/// A file's own key, which seals its content; wiped from memory when dropped.
+pub struct DataKey([u8; 32]);
+
+impl Drop for DataKey {
+    fn drop(&mut self) {
+        wipe(&mut self.0);
+    }
+}
+
+impl DataKey {
+    fn new() -> Result<DataKey> {
+        Ok(DataKey(random()?))
+    }
+    fn cipher(&self) -> Aes256Gcm {
+        Aes256Gcm::new_from_slice(&self.0).expect("an AES-256 key is 32 bytes")
+    }
+}
+
+/// A new recovery code: 32 letters and digits in groups of four, `ABCD-EFGH-…` (160 random bits).
+pub fn new_recovery_code() -> Result<String> {
+    let bytes: [u8; 20] = random()?;
+    let mut bits: u64 = 0;
+    let mut have = 0;
+    let mut letters = String::new();
+    for b in bytes {
+        bits = (bits << 8) | b as u64;
+        have += 8;
+        while have >= 5 {
+            have -= 5;
+            letters.push(REC_ALPHABET[((bits >> have) & 31) as usize] as char);
+        }
+    }
+    let groups: Vec<String> = letters.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
+    Ok(groups.join("-"))
+}
+
+/// `text` as a recovery code (capitals, without dashes and spaces) when it is one.
+pub fn recovery_code(text: &str) -> Option<String> {
+    let code: String = text.chars().filter(|c| !matches!(c, '-' | ' ')).map(|c| c.to_ascii_uppercase()).collect();
+    (code.len() == 32 && code.bytes().all(|b| REC_ALPHABET.contains(&b))).then_some(code)
+}
+
+/// Keys already made in one run, by salt: a folder's thousand files share one salt and the slow derivation is done once. What the
+/// user typed may be the password or a recovery code; both are tried.
 #[derive(Default)]
 pub struct Keys {
     password: String,
@@ -165,23 +291,56 @@ impl Keys {
         Keys { password: password.to_string(), made: Vec::new() }
     }
 
-    /// The key for a file with `header`.
-    pub fn for_header(&mut self, header: &Header) -> Result<&Key> {
-        if let Some(i) = self.made.iter().position(|k| k.fits(header)) {
+    fn kek(&mut self, secret: &str, salt: [u8; 16], params: Params) -> Result<&Key> {
+        if let Some(i) = self.made.iter().position(|k| k.salt == salt && k.params == params) {
             return Ok(&self.made[i]);
         }
-        self.made.push(Key::for_header(&self.password, header)?);
+        self.made.push(Key::derive(secret, salt, params)?);
         Ok(self.made.last().expect("just pushed"))
+    }
+
+    /// The data key of a file with `header`.
+    pub fn for_header(&mut self, header: &Header) -> Result<DataKey> {
+        // (taken out and put back rather than copied, so that no second copy of the password is left in memory)
+        let password = std::mem::take(&mut self.password);
+        let found = self.find(&password, header);
+        self.password = password;
+        found
+    }
+
+    fn find(&mut self, password: &str, header: &Header) -> Result<DataKey> {
+        if let Some(k) = self.kek(password, header.salt, header.params)?.open(&header.pw_slot, b"pw") {
+            return Ok(k);
+        }
+        if let (Some((salt, slot)), Some(mut code)) = (header.rec, recovery_code(password)) {
+            let opened = self.kek(&code, salt, REC_PARAMS).map(|k| k.open(&slot, b"rec"));
+            wipe(unsafe { code.as_bytes_mut() });
+            if let Some(k) = opened? {
+                return Ok(k);
+            }
+        }
+        Err(LockError::WrongPassword.into())
     }
 }
 
 impl Drop for Keys {
     fn drop(&mut self) {
         // (the password itself: overwritten before its memory goes back)
-        let bytes = unsafe { self.password.as_bytes_mut() };
-        for b in bytes.iter_mut() {
-            unsafe { std::ptr::write_volatile(b, 0) };
-        }
+        wipe(unsafe { self.password.as_bytes_mut() });
+    }
+}
+
+/// What re-locks an opened file the way it was locked: its data key and its slots (no password needed again).
+pub struct Sealer {
+    data: DataKey,
+    header: Header,
+}
+
+impl Sealer {
+    /// The sealer of the locked file `path`, with the password (or recovery code) in `keys`.
+    pub fn of(path: &Path, keys: &mut Keys) -> Result<Sealer> {
+        let header = header_of(path)?;
+        Ok(Sealer { data: keys.for_header(&header)?, header })
     }
 }
 
@@ -243,11 +402,23 @@ pub fn header_of(path: &Path) -> Result<Header> {
     Header::parse(&b)
 }
 
-/// Locks `src` into the new file `dest` with `key`.
-pub fn encrypt_to(src: &Path, dest: &Path, key: &Key, cancel: &AtomicBool) -> Result<()> {
-    let header = Header { params: key.params, salt: key.salt, prefix: random()? };
+/// A new header for a file locked with `key` (and, when asked for, `recovery`), and the file's data key.
+fn new_header(key: &Key, recovery: Option<&Key>) -> Result<(Header, DataKey)> {
+    let data = DataKey::new()?;
+    let rec = match recovery {
+        Some(r) => Some((r.salt, r.seal(&data, b"rec")?)),
+        None => None,
+    };
+    let header = Header { params: key.params, salt: key.salt, prefix: random()?, pw_slot: key.seal(&data, b"pw")?, rec };
+    Ok((header, data))
+}
+
+/// Writes `src` sealed with `data` into the new file `dest` under `header` (with a new nonce prefix).
+fn seal_to(src: &Path, dest: &Path, data: &DataKey, header: &mut Header, cancel: &AtomicBool) -> Result<()> {
+    header.prefix = random()?;
     let hb = header.to_bytes();
-    let cipher = key.cipher();
+    let aad = header.aad();
+    let cipher = data.cipher();
     let mut input = File::open(src).with_context(|| format!("{}", src.display()))?;
     let mut out = BufWriter::with_capacity(CHUNK + TAG, File::create_new(dest).with_context(|| format!("{}", dest.display()))?);
     out.write_all(&hb)?;
@@ -259,7 +430,7 @@ pub fn encrypt_to(src: &Path, dest: &Path, key: &Key, cancel: &AtomicBool) -> Re
         // (read one chunk ahead: the last chunk is sealed as the last)
         let m = if n == CHUNK { read_full(&mut input, &mut next)? } else { 0 };
         let last = m == 0;
-        let sealed = cipher.encrypt(&nonce(&header.prefix, counter, last), Payload { msg: &buf[..n], aad: &hb }).map_err(|_| anyhow!("encryption failed"))?;
+        let sealed = cipher.encrypt(&nonce(&header.prefix, counter, last), Payload { msg: &buf[..n], aad: &aad }).map_err(|_| anyhow!("encryption failed"))?;
         out.write_all(&sealed)?;
         if last {
             break;
@@ -273,27 +444,31 @@ pub fn encrypt_to(src: &Path, dest: &Path, key: &Key, cancel: &AtomicBool) -> Re
     Ok(())
 }
 
-/// Unlocks `src` into `out` with the key `keys` has for it.
-pub fn decrypt_to(src: &Path, out: &mut impl Write, keys: &mut Keys, cancel: &AtomicBool) -> Result<()> {
+/// A locked file opened at its content, and its header.
+fn open_input(src: &Path) -> Result<(File, Header)> {
     let mut input = File::open(src).with_context(|| format!("{}", src.display()))?;
     let mut hb = [0u8; HEADER];
     input.read_exact(&mut hb).map_err(|_| LockError::NotLocked)?;
     let header = Header::parse(&hb)?;
-    let cipher = keys.for_header(&header)?.cipher();
+    Ok((input, header))
+}
+
+/// Unlocks the content that follows the header in `input` into `out`.
+fn decrypt_body(input: &mut File, header: &Header, data: &DataKey, out: &mut impl Write, cancel: &AtomicBool) -> Result<()> {
+    let cipher = data.cipher();
+    let aad = header.aad();
     let (mut buf, mut next) = (vec![0u8; CHUNK + TAG], vec![0u8; CHUNK + TAG]);
-    let mut n = read_full(&mut input, &mut buf)?;
+    let mut n = read_full(input, &mut buf)?;
     let mut counter: u32 = 0;
     loop {
         check(cancel)?;
-        let m = if n == CHUNK + TAG { read_full(&mut input, &mut next)? } else { 0 };
+        let m = if n == CHUNK + TAG { read_full(input, &mut next)? } else { 0 };
         let last = m == 0;
         if n < TAG {
             return Err(LockError::Damaged.into());
         }
-        let plain = cipher
-            .decrypt(&nonce(&header.prefix, counter, last), Payload { msg: &buf[..n], aad: &hb })
-            // (the first chunk failing is what a wrong password looks like; a later one is damage)
-            .map_err(|_| if counter == 0 { LockError::WrongPassword } else { LockError::Damaged })?;
+        // (the password was already proven by its slot: a chunk that fails is damage)
+        let plain = cipher.decrypt(&nonce(&header.prefix, counter, last), Payload { msg: &buf[..n], aad: &aad }).map_err(|_| LockError::Damaged)?;
         out.write_all(&plain)?;
         if last {
             return Ok(());
@@ -304,25 +479,17 @@ pub fn decrypt_to(src: &Path, out: &mut impl Write, keys: &mut Keys, cancel: &At
     }
 }
 
-/// Checks the password on a locked file without unlocking it: only its first chunk is opened.
+/// Unlocks `src` into `out` with the password (or recovery code) in `keys`.
+pub fn decrypt_to(src: &Path, out: &mut impl Write, keys: &mut Keys, cancel: &AtomicBool) -> Result<()> {
+    let (mut input, header) = open_input(src)?;
+    let data = keys.for_header(&header)?;
+    decrypt_body(&mut input, &header, &data, out, cancel)
+}
+
+/// Checks the password (or recovery code) on a locked file without unlocking it: only its slots are opened.
 pub fn check_password(path: &Path, keys: &mut Keys) -> Result<()> {
-    // (a file that cannot be read is said as such, not taken for a right password below)
-    header_of(path)?;
-    struct Stop;
-    impl Write for Stop {
-        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-            Err(io::Error::other("enough"))
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-    match decrypt_to(path, &mut Stop, keys, &AtomicBool::new(false)) {
-        Ok(()) => Ok(()),
-        // (the first chunk opened, and writing it out stopped the rest: the password is right)
-        Err(e) if e.downcast_ref::<io::Error>().is_some() => Ok(()),
-        Err(e) => Err(e),
-    }
+    let header = header_of(path)?;
+    keys.for_header(&header).map(|_| ())
 }
 
 /// A writer that compares what it is given with a file.
@@ -346,12 +513,11 @@ impl Write for Compare {
     }
 }
 
-/// Whether the locked `locked` opens with `key` to exactly the content of `original`.
-fn verify(locked: &Path, original: &Path, key: &Key, cancel: &AtomicBool) -> Result<()> {
-    let mut keys = Keys::new("");
-    keys.made.push(Key { key: key.key, salt: key.salt, params: key.params });
+/// Whether the locked `locked` opens with `data` to exactly the content of `original`.
+fn verify(locked: &Path, original: &Path, data: &DataKey, cancel: &AtomicBool) -> Result<()> {
+    let (mut input, header) = open_input(locked)?;
     let mut cmp = Compare { file: File::open(original)?, buf: Vec::new(), same: true };
-    decrypt_to(locked, &mut cmp, &mut keys, cancel)?;
+    decrypt_body(&mut input, &header, data, &mut cmp, cancel)?;
     let mut rest = [0u8; 1];
     let more = read_full(&mut cmp.file, &mut rest)?;
     if !cmp.same || more != 0 {
@@ -370,8 +536,13 @@ fn set_modified(path: &Path, when: Option<std::time::SystemTime>) {
     }
 }
 
-/// Locks the file `src` where it is: `src.dslock` is made and checked, then `src` is overwritten and deleted. The locked file.
+/// Locks the file `src` where it is with `key`: `src.dslock` is made and checked, then `src` is overwritten and deleted.
 pub fn lock_file(src: &Path, key: &Key, cancel: &AtomicBool) -> Result<PathBuf> {
+    lock_file_with(src, key, None, cancel)
+}
+
+/// [`lock_file`], the file also opening with the recovery code of `recovery` when given.
+pub fn lock_file_with(src: &Path, key: &Key, recovery: Option<&Key>, cancel: &AtomicBool) -> Result<PathBuf> {
     if is_locked(src) {
         return Ok(src.to_path_buf());
     }
@@ -382,7 +553,8 @@ pub fn lock_file(src: &Path, key: &Key, cancel: &AtomicBool) -> Result<PathBuf> 
     let part = with_suffix(&dest, ".part");
     let _ = fs::remove_file(&part);
     let modified = modified_of(src);
-    let made = encrypt_to(src, &part, key, cancel).and_then(|()| verify(&part, src, key, cancel));
+    let (mut header, data) = new_header(key, recovery)?;
+    let made = seal_to(src, &part, &data, &mut header, cancel).and_then(|()| verify(&part, src, &data, cancel));
     if let Err(e) = made {
         let _ = fs::remove_file(&part);
         return Err(e);
@@ -430,11 +602,13 @@ pub fn unlock_file(src: &Path, keys: &mut Keys, cancel: &AtomicBool) -> Result<P
     Ok(dest)
 }
 
-/// Locks the edited plain file `plain` back over the locked `locked` (a temporary copy that was opened and changed).
-pub fn relock_into(plain: &Path, locked: &Path, key: &Key, cancel: &AtomicBool) -> Result<()> {
+/// Locks the edited plain file `plain` back over the locked `locked` (a temporary copy that was opened and changed), with the same
+/// password and recovery code as before.
+pub fn relock_into(plain: &Path, locked: &Path, sealer: &Sealer, cancel: &AtomicBool) -> Result<()> {
     let part = with_suffix(locked, ".part");
     let _ = fs::remove_file(&part);
-    let made = encrypt_to(plain, &part, key, cancel).and_then(|()| verify(&part, plain, key, cancel));
+    let mut header = sealer.header;
+    let made = seal_to(plain, &part, &sealer.data, &mut header, cancel).and_then(|()| verify(&part, plain, &sealer.data, cancel));
     if let Err(e) = made {
         let _ = fs::remove_file(&part);
         return Err(e);
@@ -445,7 +619,66 @@ pub fn relock_into(plain: &Path, locked: &Path, key: &Key, cancel: &AtomicBool) 
     Ok(())
 }
 
-/// A copy of `key` for later use (re-locking an opened file).
+/// Gives the locked file `path` the password of `new_key` (the old one, or the recovery code, in `keys`). Only the password slot
+/// changes: the file is copied with its new header into a `.part` that then takes its place in one step, so that a crash leaves
+/// the old file whole. The recovery code, when there is one, still opens it.
+pub fn change_password(path: &Path, keys: &mut Keys, new_key: &Key, cancel: &AtomicBool) -> Result<()> {
+    let (mut input, header) = open_input(path)?;
+    let data = keys.for_header(&header)?;
+    let mut changed = header;
+    changed.params = new_key.params;
+    changed.salt = new_key.salt;
+    changed.pw_slot = new_key.seal(&data, b"pw")?;
+    let part = with_suffix(path, ".part");
+    let _ = fs::remove_file(&part);
+    let copied = (|| -> Result<()> {
+        let mut out = BufWriter::with_capacity(CHUNK, File::create_new(&part).with_context(|| format!("{}", part.display()))?);
+        out.write_all(&changed.to_bytes())?;
+        let mut buf = vec![0u8; CHUNK];
+        loop {
+            check(cancel)?;
+            let n = read_full(&mut input, &mut buf)?;
+            if n == 0 {
+                break;
+            }
+            out.write_all(&buf[..n])?;
+        }
+        let f = out.into_inner().map_err(|e| e.into_error())?;
+        f.sync_all()?;
+        // (the new slot opens to the same data key, and the first chunk still opens with it)
+        let (mut check_in, check_header) = open_input(&part)?;
+        let reopened = new_key.open(&check_header.pw_slot, b"pw").context("the new password did not open the file")?;
+        if reopened.0 != data.0 {
+            bail!("the new password did not open the file");
+        }
+        struct Stop;
+        impl Write for Stop {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::other("enough"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        match decrypt_body(&mut check_in, &check_header, &reopened, &mut Stop, cancel) {
+            Ok(()) => Ok(()),
+            Err(e) if e.downcast_ref::<io::Error>().is_some() => Ok(()),
+            Err(e) => Err(e),
+        }
+    })();
+    drop(input);
+    if let Err(e) = copied {
+        let _ = fs::remove_file(&part);
+        return Err(e);
+    }
+    set_modified(&part, modified_of(path));
+    fs::rename(&part, path).inspect_err(|_| {
+        let _ = fs::remove_file(&part);
+    })?;
+    Ok(())
+}
+
+/// A copy of `key` for later use.
 pub fn clone_key(key: &Key) -> Key {
     Key { key: key.key, salt: key.salt, params: key.params }
 }
@@ -503,15 +736,12 @@ mod tests {
             let f = d.join(format!("f{i}.bin"));
             let data: Vec<u8> = (0..len).map(|x| (x * 31 % 251) as u8).collect();
             fs::write(&f, &data).unwrap();
-            let key = test_key("secret");
-            let locked = lock_file(&f, &key, &AtomicBool::new(false)).unwrap();
+            let locked = lock_file(&f, &test_key("secret"), &AtomicBool::new(false)).unwrap();
             assert!(!f.exists() && locked.exists() && is_locked(&locked));
             if len >= 16 {
                 assert_ne!(&fs::read(&locked).unwrap()[HEADER..HEADER + 16], &data[..16], "the content is not readable as it was");
             }
-            let mut keys = Keys::new("secret");
-            keys.made.push(clone_key(&key));
-            let back = unlock_file(&locked, &mut keys, &AtomicBool::new(false)).unwrap();
+            let back = unlock_file(&locked, &mut Keys::new("secret"), &AtomicBool::new(false)).unwrap();
             assert_eq!(back, f);
             assert_eq!(fs::read(&f).unwrap(), data);
             assert!(!locked.exists());
@@ -526,14 +756,11 @@ mod tests {
         fs::write(&f, b"hello").unwrap();
         let locked = lock_file(&f, &test_key("right"), &AtomicBool::new(false)).unwrap();
         let mut keys = Keys::new("wrong");
-        keys.made.push(test_key("wrong"));
         let e = unlock_file(&locked, &mut keys, &AtomicBool::new(false)).unwrap_err();
         assert!(matches!(e.downcast_ref::<LockError>(), Some(LockError::WrongPassword)), "{e:#}");
         assert!(locked.exists() && !f.exists());
         assert!(check_password(&locked, &mut keys).is_err());
-        let mut right = Keys::new("right");
-        right.made.push(test_key("right"));
-        assert!(check_password(&locked, &mut right).is_ok());
+        assert!(check_password(&locked, &mut Keys::new("right")).is_ok());
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -547,13 +774,66 @@ mod tests {
         // cut at the chunk boundary: the first chunk was not sealed as the last
         fs::write(&locked, &bytes[..HEADER + CHUNK + TAG]).unwrap();
         let mut keys = Keys::new("pw");
-        keys.made.push(test_key("pw"));
         assert!(decrypt_to(&locked, &mut Vec::new(), &mut keys, &AtomicBool::new(false)).is_err());
         let mut changed = bytes.clone();
         changed[HEADER + CHUNK + TAG + 3] ^= 1;
         fs::write(&locked, &changed).unwrap();
         let e = decrypt_to(&locked, &mut Vec::new(), &mut keys, &AtomicBool::new(false)).unwrap_err();
         assert!(matches!(e.downcast_ref::<LockError>(), Some(LockError::Damaged)), "{e:#}");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_recovery_code_opens_what_a_forgotten_password_locked() {
+        let d = temp("recovery");
+        let f = d.join("a.txt");
+        fs::write(&f, b"keep me").unwrap();
+        let code = new_recovery_code().unwrap();
+        assert_eq!(code.len(), 32 + 7);
+        assert_eq!(recovery_code(&code.to_lowercase().replace('-', " ")).as_deref(), Some(code.replace('-', "").as_str()));
+        assert!(recovery_code("not a code").is_none());
+        let locked = lock_file_with(&f, &test_key("forgotten"), Some(&Key::recovery(&code).unwrap()), &AtomicBool::new(false)).unwrap();
+        assert!(header_of(&locked).unwrap().has_recovery());
+        assert!(check_password(&locked, &mut Keys::new("guess")).is_err());
+        let other = new_recovery_code().unwrap();
+        assert!(check_password(&locked, &mut Keys::new(&other)).is_err());
+        unlock_file(&locked, &mut Keys::new(&code), &AtomicBool::new(false)).unwrap();
+        assert_eq!(fs::read(&f).unwrap(), b"keep me");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_new_password_replaces_the_old_one_and_the_content_stays() {
+        let d = temp("change");
+        let f = d.join("a.bin");
+        let data: Vec<u8> = (0..CHUNK + 5).map(|x| (x % 7) as u8).collect();
+        fs::write(&f, &data).unwrap();
+        let code = new_recovery_code().unwrap();
+        let locked = lock_file_with(&f, &test_key("old"), Some(&Key::recovery(&code).unwrap()), &AtomicBool::new(false)).unwrap();
+        let new_key = Key::derive("new", [9u8; 16], Params { m_kib: 64, t: 1, p: 1 }).unwrap();
+        assert!(change_password(&locked, &mut Keys::new("wrong"), &new_key, &AtomicBool::new(false)).is_err());
+        change_password(&locked, &mut Keys::new("old"), &new_key, &AtomicBool::new(false)).unwrap();
+        assert!(check_password(&locked, &mut Keys::new("old")).is_err());
+        assert!(check_password(&locked, &mut Keys::new(&code)).is_ok(), "the recovery code still opens it");
+        let mut out = Vec::new();
+        decrypt_to(&locked, &mut out, &mut Keys::new("new"), &AtomicBool::new(false)).unwrap();
+        assert_eq!(out, data);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_opened_file_is_locked_back_the_way_it_was() {
+        let d = temp("relock");
+        let f = d.join("a.txt");
+        fs::write(&f, b"one").unwrap();
+        let locked = lock_file(&f, &test_key("pw"), &AtomicBool::new(false)).unwrap();
+        let sealer = Sealer::of(&locked, &mut Keys::new("pw")).unwrap();
+        let edited = d.join("edited.txt");
+        fs::write(&edited, b"two, longer").unwrap();
+        relock_into(&edited, &locked, &sealer, &AtomicBool::new(false)).unwrap();
+        let mut out = Vec::new();
+        decrypt_to(&locked, &mut out, &mut Keys::new("pw"), &AtomicBool::new(false)).unwrap();
+        assert_eq!(out, b"two, longer");
         let _ = fs::remove_dir_all(&d);
     }
 

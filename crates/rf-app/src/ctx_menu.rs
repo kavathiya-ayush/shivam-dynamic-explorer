@@ -735,6 +735,34 @@ impl FolderView {
             let rows = if drive_root { crate::locker::bitlocker_items(&items[0]) } else { crate::locker::menu_items(items, single_dir, cx) };
             v.push(Item::sub(t!("Güvenlik"), icon(L::Shield), rows));
         }
+        // Tools (the owner, 2026-12-19): a note, previous versions, split and join, photo tools; in one submenu so that the menu
+        // itself stays short
+        if !in_archive && !items.is_empty() && !items.iter().any(|p| rf_win::ftp::is_remote(p)) {
+            let mut rows = Vec::new();
+            if let [one] = items {
+                let has_note = crate::notes::note_of(one, cx).is_some();
+                let p = one.clone();
+                rows.push(Item::action(if has_note { t!("Notu düzenle…") } else { t!("Not ekle…") }, icon(L::StickyNote), move |w, cx| crate::notes::edit(p.clone(), w, cx)));
+                if !single_dir {
+                    let p = one.clone();
+                    rows.push(Item::action(t!("Önceki sürümler…"), icon(L::FileClock), move |w, cx| crate::versions::ask(p.clone(), w, cx)));
+                    if rf_core::split::is_first_part(one) {
+                        let p = one.clone();
+                        rows.push(Item::action(t!("Parçaları birleştir"), icon(L::Combine), move |_, cx| crate::split_join::join(p.clone(), cx)));
+                    } else if let Ok(m) = std::fs::metadata(one)
+                        && m.len() > 1024 * 1024
+                    {
+                        rows.push(Item::sub(t!("Parçalara böl"), icon(L::Scissors), crate::split_join::menu_items(one.clone(), m.len())));
+                    }
+                }
+            }
+            if crate::photo_tools::offered(items, single_dir) {
+                rows.push(Item::sub(t!("Fotoğraf araçları"), icon(L::Camera), crate::photo_tools::menu_items(items)));
+            }
+            if !rows.is_empty() {
+                v.push(Item::sub(t!("Araçlar"), icon(L::Hammer), rows));
+            }
+        }
         // a .torrent file, with HyperDownload installed: downloaded next to it
         if items.len() == 1
             && items[0].extension().is_some_and(|e| e.eq_ignore_ascii_case("torrent"))
@@ -1860,7 +1888,7 @@ fn picture_compress_menu(items: &[PathBuf]) -> Vec<Item> {
     use rf_convert::compress::{CompressOptions, Level};
     let compress = |label: String, options: CompressOptions| {
         let items = items.to_vec();
-        Item::action(label, icon(L::Minimize2), move |_, cx| crate::status_center::compress_pictures(cx, items.clone(), options.clone()))
+        Item::action(label, icon(L::Minimize2), move |_, cx| crate::status_center::compress_pictures(cx, items.clone(), options.clone(), false))
     };
     let under = |kb: u64| CompressOptions { target_bytes: Some(kb * 1024), ..Default::default() };
     let custom = items.to_vec();
@@ -1917,8 +1945,19 @@ fn compress_box_dialog(items: Vec<PathBuf>, size: Option<u64>, window: &mut Wind
                 let fit = rf_convert::compress::parse_box(&text.unwrap_or_default())
                     .ok_or_else(|| t!("Genişlik ve yükseklik okunamadı. Örnek: 1920x1080").to_string())?;
                 let options = rf_convert::compress::CompressOptions { target_bytes: size, fit, ..Default::default() };
-                crate::status_center::compress_pictures(cx, items.clone(), options);
+                crate::status_center::compress_pictures(cx, items.clone(), options, false);
                 Ok(())
+            }),
+            // (the owner, 2026-12-19: the originals replaced; they go to the Recycle Bin, so this can still be taken back)
+            Button::new(t!("Sıkıştır ve orijinallerin yerine koy"), Kind::Normal, {
+                let items = items.clone();
+                move |text, _, cx| {
+                    let fit = rf_convert::compress::parse_box(&text.unwrap_or_default())
+                        .ok_or_else(|| t!("Genişlik ve yükseklik okunamadı. Örnek: 1920x1080").to_string())?;
+                    let options = rf_convert::compress::CompressOptions { target_bytes: size, fit, ..Default::default() };
+                    crate::status_center::compress_pictures(cx, items.clone(), options, true);
+                    Ok(())
+                }
             }),
             Button::cancel(),
         ],
