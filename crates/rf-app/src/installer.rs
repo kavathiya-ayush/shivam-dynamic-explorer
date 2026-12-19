@@ -76,6 +76,8 @@ pub fn startup() {
 /// with Windows, and the Open/Save dialog DLL (a per-build copy).
 fn after_install_or_update() {
     let Ok(me) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) else { return };
+    // the payment page's "Open DS Explorer" link (see rf_win::link)
+    let _ = rf_win::link::register(&me.display().to_string());
     if rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES) {
         let _ = rf_win::default_fm::enable(&me.display().to_string(), rf_win::default_fm::CLASSES);
     }
@@ -134,6 +136,7 @@ fn before_uninstall() {
         let _ = rf_win::default_fm::disable(classes);
     }
     let _ = rf_win::dialog_reg::disable(rf_win::dialog_reg::CLASSES);
+    rf_win::link::unregister();
     // "dsexplorer as the Windows shell": the next sign-in starts Explorer again, and so does this session when we were its shell
     // (issue 1086: the value stayed and named a file the uninstall had deleted)
     if rf_win::shell_switch::undo_for_uninstall() {

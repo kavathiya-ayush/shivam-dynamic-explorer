@@ -166,6 +166,7 @@ pub mod tree_watch;
 pub mod ui_watch;
 pub mod wide;
 pub mod workfit;
+pub mod link;
 pub mod readonly;
 
 /// Held by tests that measure short times and by tests that load every core (the glass tests, now in rf-glass's own test binary,
