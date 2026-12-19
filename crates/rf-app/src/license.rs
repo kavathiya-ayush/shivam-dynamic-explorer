@@ -17,7 +17,7 @@ use std::sync::Mutex;
 
 /// Whether licenses are in force. Off until the license server and the shop are live, so that nobody's trial runs out with no way
 /// to buy: while it is off every copy has everything, makes no license request, and Settings › About says licenses are coming.
-pub const LIVE: bool = false;
+pub const LIVE: bool = true;
 
 /// The license server (the website's functions).
 const SERVER: &str = "https://shivam-dynamic.vercel.app/api/v1";
@@ -369,10 +369,11 @@ pub fn pro() -> bool {
     !LIVE || current().pro()
 }
 
-/// Read-only mode: the trial or the license has ended (or cannot be trusted: the clock turned back, no check online for 14 days).
-/// Folders can be entered and looked at; nothing is copied, moved, deleted, renamed, made, opened or sent (the owner, 2026-12-19).
+/// Read-only mode: the trial or the license has ended, or the clock was turned back past a time already seen. Folders can be
+/// entered and looked at; nothing is copied, moved, deleted, renamed, made, opened or sent (the owner, 2026-12-19). A PC that only
+/// could not reach the server for 14 days (NeedsCheck: a laptop kept offline) is not locked: its trial or license has not ended.
 pub fn read_only() -> bool {
-    LIVE && !current().pro()
+    LIVE && matches!(current(), Status::TrialOver | Status::Expired { .. } | Status::ClockBack)
 }
 
 /// Brings Windows' layer in line with [`read_only`] (rf_win::readonly stops every file operation and every opening there).
