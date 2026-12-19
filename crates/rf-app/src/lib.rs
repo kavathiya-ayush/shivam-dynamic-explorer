@@ -20,6 +20,7 @@ mod cut_marks;
 pub mod bench;
 mod fast_start;
 mod bench_view;
+mod backup;
 mod cleaner;
 mod welcome;
 mod brand;

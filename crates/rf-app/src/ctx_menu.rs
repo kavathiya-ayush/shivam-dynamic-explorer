@@ -556,6 +556,11 @@ impl FolderView {
             v.push(Item::action(t!("Disk kullanımını göster"), icon(L::ChartPie), act(me, move |_, _, cx| {
                 cx.emit(FolderEvent::OpenInNewTab(Location::DiskUsage(d.clone())))
             })));
+            // the folder backup and the locked folder (the owner, 2026-12-19)
+            let d = target_dir.clone();
+            v.push(Item::action(t!("Yedekle…"), icon(L::FolderSync), move |_, cx| crate::backup::ask_and_run(d.clone(), cx)));
+            let d = target_dir.clone();
+            v.push(Item::action(t!("Parolayla kilitle…"), icon(L::Lock), move |window, cx| lock_folder_ask(d.clone(), window, cx)));
         }
         match pin_kind(items, single_dir).filter(|_| mp.pin) {
             Some(false) => {
@@ -1833,6 +1838,24 @@ fn convert_menu(items: &[PathBuf], targets: &[rf_convert::PictureFormat]) -> Vec
             })
         })
         .collect();
+    // the image compressor (the owner, 2026-12-19): smaller copies next to the pictures, the pictures themselves are not changed
+    {
+        use rf_convert::compress::{CompressOptions, Level};
+        rows.push(Item::Separator);
+        let compress = |label: String, options: CompressOptions| {
+            let items = items.to_vec();
+            Item::action(label, icon(L::Minimize2), move |_, cx| crate::status_center::compress_pictures(cx, items.clone(), options.clone()))
+        };
+        let under = |kb: u64| CompressOptions { target_bytes: Some(kb * 1024), ..Default::default() };
+        rows.push(compress(t!("Sıkıştır: dengeli").to_string(), CompressOptions::default()));
+        rows.push(compress(t!("Sıkıştır: en küçük").to_string(), CompressOptions { level: Level::Smallest, max_side: Some(2560), ..Default::default() }));
+        rows.push(compress(t!("Sıkıştır: en iyi kalite").to_string(), CompressOptions { level: Level::Best, ..Default::default() }));
+        rows.push(compress(t!("Telefon ve WhatsApp için (1920 px JPEG)").to_string(), CompressOptions { format: Some(rf_convert::PictureFormat::Jpeg), max_side: Some(1920), ..Default::default() }));
+        rows.push(compress(t!("200 KB altına").to_string(), under(200)));
+        rows.push(compress(t!("500 KB altına").to_string(), under(500)));
+        rows.push(compress(t!("1 MB altına").to_string(), under(1024)));
+        rows.push(compress(t!("2 MB altına").to_string(), under(2048)));
+    }
     rows.push(Item::Separator);
     rows.push(Item::action(t!("Shift+tık: seçenekler"), MenuIcon::None, |_, _| {}).enabled(false));
     rows
@@ -2147,6 +2170,19 @@ const SPLIT_SIZES: &[(&str, u64)] = &[("25 MB", 25 << 20), ("100 MB", 100 << 20)
 const DICT_SIZES: &[(&str, u64)] = &[("1 MB", 1 << 20), ("16 MB", 16 << 20), ("64 MB", 64 << 20), ("256 MB", 256 << 20)];
 
 type Finish = Rc<dyn Fn(&mut App, String)>;
+
+/// "Lock with a password" on a folder (`status_center::lock_folder`): the password twice, then "name (locked).7z" beside it.
+fn lock_folder_ask(folder: PathBuf, window: &mut Window, cx: &mut App) {
+    if crate::license::blocked(cx) {
+        return;
+    }
+    let Some(dir) = folder.parent().map(|d| d.to_path_buf()) else { return };
+    let name = rf_core::history::display_name(&folder);
+    let dest = rf_convert::pdf_tools::free_path(&dir, &format!("{name} {}", t!("(kilitli)")), "7z");
+    let (f, d) = (folder.clone(), dest.clone());
+    let finish: Finish = Rc::new(move |cx, pw| crate::status_center::lock_folder(cx, f.clone(), d.clone(), pw));
+    archive_password(dest, finish, None, window, cx);
+}
 
 /// "Create archive" with a password: typed twice (`first` = the first entry), then `finish`.
 fn archive_password(dest: PathBuf, finish: Finish, first: Option<String>, window: &mut Window, cx: &mut App) {

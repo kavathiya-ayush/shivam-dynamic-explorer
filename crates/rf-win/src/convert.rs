@@ -64,6 +64,41 @@ pub fn picture(source: &Path, format: PictureFormat, options: &PictureOptions) -
     Ok(rf_convert::write_new(dir, &name, &bytes)?)
 }
 
+/// The image compressor (`rf_convert::compress`): `source` written again smaller, next to itself as "name<suffix>.ext" (the suffix
+/// is the interface's word, " (compressed)"). Gives `rf_convert::compress::AlreadySmall` as the error when the copy would not be
+/// smaller than the original with the same format and size: then nothing is written.
+pub fn compress_picture(source: &Path, options: &rf_convert::compress::CompressOptions, suffix: &str) -> anyhow::Result<PathBuf> {
+    crate::shell::ensure_com();
+    let dir = source.parent().ok_or_else(|| anyhow::anyhow!("{} has no folder", source.display()))?;
+    let ext = rf_convert::ext_of(source);
+    let format = rf_convert::compress::format_for(&ext, options.format);
+    let picture_options = PictureOptions { metadata: options.metadata, ..PictureOptions::default() };
+    let exif = exif_for(source, format, &picture_options);
+    let decoded = if rf_convert::is_camera_raw(&ext) {
+        crate::look::decode::decode_raw_whole(source)?
+    } else if matches!(ext.as_str(), "svg" | "svgz") {
+        crate::look::decode::decode_svg_whole(source, options.max_side.unwrap_or(2048))?
+    } else {
+        crate::look::decode::decode_whole(source)?
+    };
+    let (frame, _) = decoded.frames.into_iter().next().ok_or_else(|| anyhow::anyhow!("the picture has no frame"))?;
+    let mut rgba = frame.data;
+    // (the decoders here give BGRA)
+    for px in rgba.chunks_exact_mut(4) {
+        px.swap(0, 2);
+    }
+    let bytes = rf_convert::compress::compress(Picture { width: frame.width, height: frame.height, rgba: &rgba }, format, options, exif.as_deref())?;
+    drop(rgba);
+    // a copy that is no smaller, in the same format and size, is no use: the original stays the only one
+    let original = std::fs::metadata(source).map(|m| m.len()).unwrap_or(u64::MAX);
+    let same_kind = format.ext() == ext || (format == PictureFormat::Jpeg && matches!(ext.as_str(), "jpeg" | "jpe" | "jfif"));
+    if same_kind && bytes.len() as u64 >= original && options.max_side.is_none() {
+        return Err(rf_convert::compress::AlreadySmall.into());
+    }
+    let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "picture".into());
+    Ok(rf_convert::write_new(dir, &format!("{stem}{suffix}.{}", format.ext()), &bytes)?)
+}
+
 /// What became of one file of a batch.
 pub struct Outcome {
     pub source: PathBuf,

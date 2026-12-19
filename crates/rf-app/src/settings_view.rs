@@ -42,10 +42,11 @@ pub enum Page {
     Speed,
     Organizer,
     Cleaner,
+    Backups,
     About,
 }
 
-const PAGES: [(Page, L, &str); 18] = [
+const PAGES: [(Page, L, &str); 19] = [
     (Page::General, L::Settings, "Genel"),
     (Page::Appearance, L::Palette, "Görünüm"),
     (Page::Dock, L::PanelBottom, "Dock"),
@@ -63,6 +64,7 @@ const PAGES: [(Page, L, &str); 18] = [
     (Page::Speed, L::Gauge, "Hız testi"),
     (Page::Organizer, L::WandSparkles, "Dosya düzenleyici"),
     (Page::Cleaner, L::Sparkles, "Yer temizleyici"),
+    (Page::Backups, L::FolderSync, "Klasör yedekleri"),
     (Page::About, L::Info, "Hakkında"),
 ];
 
@@ -554,6 +556,7 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
         Page::Speed => crate::bench_view::page(p, cx),
         Page::Organizer => crate::organizer::page::page(p, cx),
         Page::Cleaner => crate::cleaner::page(p, cx),
+        Page::Backups => crate::backup::page(p, cx),
         Page::About => about(p, cx),
     }
 }
@@ -2250,6 +2253,13 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         t!("Menüyü önceden hazırla"),
         Some(t!("İşaretçi bir öğenin üzerinde durunca menüsü arka planda hazırlanır; sağ tık onu hemen açar. Windows'un kabuk uzantıları sağ tıklanmayan öğeler için de çalışır.")),
         sw("prepare-menu", p, s.menu.prepare_on_hover, |s, v| s.menu.prepare_on_hover = v),
+    ));
+    v.push(card(
+        p,
+        L::Zap,
+        t!("Klasörleri önceden oku"),
+        Some(t!("İşaretçi bir klasörün üzerinde durunca içi arka planda okunmaya başlar; tıklayınca klasör beklemeden açılır.")),
+        sw("open-ahead", p, s.open_ahead_on_hover, |s, v| s.open_ahead_on_hover = v),
     ));
 
     part_at(v.len(), Sub::Scrolling);

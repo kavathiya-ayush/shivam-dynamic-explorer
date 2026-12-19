@@ -20,6 +20,10 @@ const NOTES: &[(&str, &[&str])] = &[(
         "Yer temizleyici: geçici dosyalar, Prefetch ve Geri Dönüşüm Kutusu tek tıkla, ardından neyin silindiğinin listesi (Ayarlar › Dosyalar).",
         "Geri alma geçmişi: geri alınabilecek işlemlerin listesi (komut paleti, Ctrl+Shift+P).",
         "İndirilenleri düzenle: tek tıkla PDF'ler Belgeler'e, resimler Resimler'e (Ayarlar › Dosya düzenleyici).",
+        "Resim sıkıştırıcı: sağ tık › Dönüştür › Sıkıştır; 500 KB altı, 1 MB altı ya da telefon için, asılları değişmeden.",
+        "PDF araçları: birleştir, sayfalara ayır, döndür, sıkıştır (bir PDF'e sağ tık › Dönüştür).",
+        "Klasör yedekleri ve parolayla kilitleme: bir klasöre sağ tık › Yedekle… ya da Parolayla kilitle….",
+        "Daha hızlı: işaretçinin durduğu klasör tıklamadan önce okunur, klasör geçişleri akıcı bir animasyonla.",
         "Lisansı uzatma: aynı anahtar, eklenen süre; ödemeden sonra DS Explorer kendiliğinden etkinleşir.",
     ],
 )];

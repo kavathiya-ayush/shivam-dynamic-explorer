@@ -209,14 +209,25 @@ pub enum AnimPref {
     Off,
 }
 
+/// One folder backup: `source` is copied into `dest\<its name>` (`rf_core::backup`). `last_ms`: when it last ran to the end (0: never).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct BackupPair {
+    pub source: std::path::PathBuf,
+    pub dest: std::path::PathBuf,
+    pub last_ms: i64,
+}
+
 /// Settings → Appearance → Window → Folder transition animations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum FolderAnimPref {
-    /// No folder content transition (default).
-    #[default]
+    /// No folder content transition.
     Off,
-    /// Context-aware WinUI 3 motion: right-to-left on subfolder/Forward, left-to-right on Back/Up, bottom-to-top on tabs/jumps.
+    /// Context-aware WinUI 3 motion: right-to-left on subfolder/Forward, left-to-right on Back/Up, bottom-to-top on tabs/jumps. The
+    /// default since 1.3.11 (the owner, 2026-12-19: a smoother feel; the new folder is drawn at once and only moves into place, and
+    /// it is off whenever Windows' animation effects are).
+    #[default]
     Auto,
     /// Slide gently from bottom to top on every folder or tab transition.
     BottomToTop,
@@ -1085,6 +1096,11 @@ pub struct Settings {
     /// The welcome tour was shown (or skipped), and the version whose "What's new" was shown last (`crate::welcome`).
     pub welcome_done: bool,
     pub whats_new_seen: Option<String>,
+    /// A folder the pointer rests on is read before the click (`folder_view::open_ahead_hover`). On by default: the owner asked for it
+    /// (2026-12-19), and reading a folder's names costs a few milliseconds of disk.
+    pub open_ahead_on_hover: bool,
+    /// Settings › Files › Backups (`crate::backup`): the folders backed up, and where to.
+    pub backups: Vec<BackupPair>,
     /// The one-time move from "details" to "adaptive" (0.3.3) has been made.
     pub adaptive_offered: bool,
     /// The one-time turn of "run in the background" to on for a file from before 1.2.0 (`migrate`) has been looked at.
@@ -2036,6 +2052,8 @@ impl Default for Settings {
             tips_waiting: Vec::new(),
             welcome_done: false,
             whats_new_seen: None,
+            open_ahead_on_hover: true,
+            backups: Vec::new(),
             tip_answered_ms: 0,
             adaptive_offered: false,
             background_offered: false,
@@ -2082,7 +2100,7 @@ impl Default for Settings {
             icon_theme: IconThemePref::Windows,
             icon_theme_pack: String::new(),
             animations: AnimPref::System,
-            folder_animations: FolderAnimPref::Off,
+            folder_animations: FolderAnimPref::Auto,
             windows_file_explorer_theme: false,
             menu_material: MenuMaterial::default(),
             compact_window: false,
@@ -2437,7 +2455,7 @@ pub fn animations() -> bool {
     }
 }
 
-/// Active folder navigation and tab content transition mode (opt-in; returns [`FolderAnimPref::Off`] whenever [`animations`] is off).
+/// Active folder navigation and tab content transition mode (returns [`FolderAnimPref::Off`] whenever [`animations`] is off).
 pub fn folder_animations() -> FolderAnimPref {
     if !animations() {
         return FolderAnimPref::Off;
@@ -2946,6 +2964,7 @@ impl Settings {
             tips_waiting: o.tips_waiting,
             welcome_done: o.welcome_done,
             whats_new_seen: o.whats_new_seen,
+            backups: o.backups,
             tip_answered_ms: o.tip_answered_ms,
             adaptive_offered: o.adaptive_offered,
             background_offered: o.background_offered,
@@ -3855,11 +3874,11 @@ theme = \"dark\"
     }
 
     #[test]
-    fn folder_animations_defaults_off_and_round_trips_all_modes() {
+    fn folder_animations_default_to_auto_and_round_trip_all_modes() {
         use super::FolderAnimPref;
 
-        assert_eq!(Settings::default().folder_animations, FolderAnimPref::Off);
-        assert_eq!(toml::from_str::<Settings>("").unwrap().folder_animations, FolderAnimPref::Off);
+        assert_eq!(Settings::default().folder_animations, FolderAnimPref::Auto);
+        assert_eq!(toml::from_str::<Settings>("").unwrap().folder_animations, FolderAnimPref::Auto);
 
         for mode in [
             FolderAnimPref::Off,

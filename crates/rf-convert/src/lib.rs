@@ -18,6 +18,7 @@
 //! encoders.
 
 pub mod audio;
+pub mod compress;
 pub mod doc;
 mod doc_read;
 mod doc_write;

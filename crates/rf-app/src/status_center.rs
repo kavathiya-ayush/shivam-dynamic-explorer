@@ -1695,6 +1695,143 @@ pub fn convert_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, format: 
     }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
 }
 
+/// The image compressor (the owner, 2026-12-19): each picture written again smaller next to itself, "name (compressed).jpg"; the
+/// originals are never changed. The card ends with how much smaller the copies are; a picture that cannot be made smaller is left
+/// alone and counted.
+pub fn compress_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, options: rf_convert::compress::CompressOptions) {
+    let title = format!("{} {}", t!("Sıkıştırılıyor:"), named(&sources));
+    let (reread, noted) = reread_after();
+    start_with(cx, title.clone(), move |t| {
+        noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
+        let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
+        let suffix = format!(" {}", t!("(sıkıştırılmış)"));
+        let convert = |source: &std::path::Path| rf_win::convert::compress_picture(source, &options, &suffix);
+        let outcomes = rf_win::convert::pictures_with(&sources, &t.cancel, &progress, &convert);
+        let (mut before, mut after, mut same) = (0u64, 0u64, 0usize);
+        let mut failed: Vec<(String, String)> = Vec::new();
+        for o in &outcomes {
+            match &o.result {
+                Ok(new) => {
+                    before += std::fs::metadata(&o.source).map(|m| m.len()).unwrap_or(0);
+                    after += std::fs::metadata(new).map(|m| m.len()).unwrap_or(0);
+                }
+                Err(e) if e.downcast_ref::<rf_convert::compress::AlreadySmall>().is_some() => same += 1,
+                Err(e) => {
+                    log::warn!("compress: {}: {e:#}", o.source.display());
+                    failed.push((rf_core::history::display_name(&o.source), format!("{e:#}")));
+                }
+            }
+        }
+        let mut notes = Vec::new();
+        if before > 0 {
+            notes.push(format!("{} → {}", rf_core::organize::summary::size_text(before), rf_core::organize::summary::size_text(after)));
+        }
+        if same > 0 {
+            notes.push(t!("{n} resim zaten küçük, dokunulmadı").replace("{n}", &same.to_string()));
+        }
+        if !notes.is_empty()
+            && let Some(retitle) = &t.retitle
+        {
+            retitle(format!("{title} ({})", notes.join("; ")));
+        }
+        match failed.first() {
+            Some((name, why)) => anyhow::bail!(
+                "{}",
+                t!("{n} dosya sıkıştırılamadı. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+            ),
+            None => Ok(outcomes.len() == sources.len()),
+        }
+    }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
+}
+
+/// "Lock with a password" (the owner, 2026-12-19): `folder` packed into `dest`, a 7z encrypted with AES-256 whose file names are
+/// encrypted too, then opened again with the password to see that every file is in it; only then is the folder sent to the Recycle
+/// Bin (from where it can still be brought back; the card says to empty the bin for the locked copy to be the only one). When
+/// anything goes wrong the folder stays and the half-made archive is removed. Opening the .7z in DS Explorer asks the password.
+pub fn lock_folder(cx: &mut App, folder: std::path::PathBuf, dest: std::path::PathBuf, password: String) {
+    let title = format!("{} {}", t!("Kilitleniyor:"), named(std::slice::from_ref(&folder)));
+    let (reread, noted) = reread_after();
+    start_with(cx, title.clone(), move |t| {
+        let parent = folder.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+        noted.note_made(std::slice::from_ref(&parent));
+        let cancelled = || t.cancel.load(std::sync::atomic::Ordering::Relaxed);
+        let opts = rf_archive::CompressOptions { password: Some(password.clone()), ..Default::default() };
+        let checked = (|| -> anyhow::Result<bool> {
+            rf_archive::compress_with(std::slice::from_ref(&folder), &dest, rf_archive::Format::SevenZ, 5, &opts, &mut |_| {}, &cancelled)?;
+            if cancelled() {
+                return Ok(false);
+            }
+            let read = rf_archive::Options { password: Some(password.clone()), ..Default::default() };
+            let in_archive = rf_archive::list_with(&dest, &read)?.iter().filter(|e| !e.is_dir).count();
+            let on_disk = count_files(&folder);
+            anyhow::ensure!(in_archive == on_disk, "{}", t!("Kilitli kopya klasörün bütün dosyalarını tutmuyor; klasöre dokunulmadı."));
+            Ok(true)
+        })();
+        match checked {
+            Ok(true) => {}
+            other => {
+                let _ = std::fs::remove_file(&dest);
+                return other;
+            }
+        }
+        rf_win::fileops::delete(std::slice::from_ref(&folder), false)?;
+        anyhow::ensure!(!folder.exists(), "{}", t!("Kilitli kopya yapıldı, ama klasör Geri Dönüşüm Kutusu'na gönderilemedi."));
+        if let Some(retitle) = &t.retitle {
+            retitle(format!("{title} ({})", t!("asıl klasör Geri Dönüşüm Kutusu'nda; tek kopyanın kilitli olması için kutuyu boşaltın")));
+        }
+        Ok(true)
+    }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
+}
+
+/// The files under `dir` (links not followed), as a 7z of it lists them.
+fn count_files(dir: &Path) -> usize {
+    let mut n = 0;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            match e.file_type() {
+                Ok(t) if t.is_dir() => stack.push(e.path()),
+                Ok(t) if t.is_file() => n += 1,
+                _ => {}
+            }
+        }
+    }
+    n
+}
+
+/// A folder backup (`rf_core::backup`): `source` into `dest\<its name>`, only what is new or changed. `on_done` gets whether it ran
+/// to the end (for the backup's "last run" time).
+pub fn run_backup(cx: &mut App, source: std::path::PathBuf, dest: std::path::PathBuf, on_done: Option<OnDone>) {
+    let title = format!("{} {} → {}", t!("Yedekleniyor:"), named(std::slice::from_ref(&source)), short(&dest));
+    let (reread, noted) = reread_after();
+    start_with(cx, title.clone(), move |t| {
+        noted.note_made(std::slice::from_ref(&dest));
+        let cancelled = || t.cancel.load(std::sync::atomic::Ordering::Relaxed);
+        let progress = |n: usize, name: &str| (t.on_progress)(0, n as u32, Some(name.to_string()));
+        let report = rf_core::backup::run(&source, &dest, &cancelled, &progress)?;
+        if let Some(retitle) = &t.retitle {
+            let words = t!("{n} dosya kopyalandı ({size}), {same} dosya zaten aynıydı")
+                .replace("{n}", &report.copied.to_string())
+                .replace("{size}", &rf_core::organize::summary::size_text(report.copied_bytes))
+                .replace("{same}", &report.unchanged.to_string());
+            retitle(format!("{title} ({words})"));
+        }
+        if let Some((path, why)) = report.failed.first() {
+            log::warn!("backup: {} files failed, the first: {}: {why}", report.failed.len(), path.display());
+            anyhow::bail!(
+                "{}",
+                t!("{n} dosya yedeklenemedi. İlki: {name}: {why}").replace("{n}", &report.failed.len().to_string()).replace("{name}", &rf_core::history::display_name(path)).replace("{why}", why)
+            );
+        }
+        Ok(!report.cancelled)
+    }, Some(Box::new(move |ok, cx: &mut App| {
+        reread(cx);
+        if let Some(f) = on_done {
+            f(ok, cx);
+        }
+    })));
+}
+
 /// Archives into another archive format, each beside itself (`rf_archive::convert`; the converter's step 1e). One after another in one
 /// Status Center entry; the files that could not be converted are said at the end, as for pictures.
 pub fn convert_archives(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_archive::Format) {

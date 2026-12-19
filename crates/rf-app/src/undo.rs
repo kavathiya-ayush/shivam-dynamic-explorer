@@ -239,7 +239,7 @@ fn detail(op: &UndoOp) -> String {
 }
 
 /// "just now", "5 min ago", "2 h ago", or the date.
-fn ago(at: std::time::SystemTime) -> String {
+pub(crate) fn ago(at: std::time::SystemTime) -> String {
     let secs = at.elapsed().map(|d| d.as_secs()).unwrap_or(0);
     match secs {
         0..60 => t!("az önce").to_string(),

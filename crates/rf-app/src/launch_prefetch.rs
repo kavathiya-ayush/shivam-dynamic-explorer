@@ -36,7 +36,7 @@ struct Ahead {
 static SLOT: Mutex<Option<Ahead>> = Mutex::new(None);
 
 /// Whether `path` is read ahead: a folder on a local drive letter, not inside an archive, not FTP/SFTP, not a network path.
-fn eligible(path: &Path) -> bool {
+pub(crate) fn eligible(path: &Path) -> bool {
     let s = path.as_os_str().to_string_lossy();
     let b = s.as_bytes();
     let drive_letter = b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/');

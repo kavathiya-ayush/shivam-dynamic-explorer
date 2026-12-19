@@ -1,6 +1,7 @@
 //! rf-core: platform-independent model for dsexplorer (entries, sorting, filtering, navigation).
 
 pub mod ical;
+pub mod backup;
 pub mod addrcmd;
 pub mod entry;
 pub mod filediff;

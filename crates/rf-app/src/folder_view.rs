@@ -221,6 +221,9 @@ const TIP_LABEL_W: f32 = 96.;
 /// How many items PageUp / PageDown move: Shift+PageUp / Shift+PageDown extend the selection by the same page, so that the two
 /// agree on what a page is.
 const PAGE_STEP: isize = 20;
+/// How long the pointer rests on a folder before it is read ahead (`open_ahead_hover`): longer than passing over a row, shorter than
+/// the time from resting to clicking.
+const OPEN_AHEAD_AFTER: std::time::Duration = std::time::Duration::from_millis(120);
 
 /// How long the pointer rests on an item before its details card comes. The toolkit's own half second showed the card on
 /// every short stop of the pointer while moving through a folder (felt as disturbing, 2026-12-05); a second is about what File Explorer's own tip takes.
@@ -1508,6 +1511,8 @@ pub struct FolderView {
     /// that is still the latest (see `ctx_menu::menu_prefetch_hover`).
     pub(crate) prepared_menu: Option<crate::ctx_menu::PreparedMenu>,
     pub(crate) prefetch_serial: u64,
+    /// The count that tells a rest on a folder that is still the latest (`open_ahead_hover`).
+    open_ahead_serial: u64,
     /// The pointer has left the window and has not come back: the items' details cards are held back. WHY: the toolkit puts a
     /// tooltip away at the next mouse move it hears, and once the pointer is over another program's window it hears none, so the
     /// card of the last item stayed on the screen, over that program, until the pointer came back. A card whose delay was still running when the pointer left came up afterwards, the same way.
@@ -1830,6 +1835,7 @@ impl FolderView {
             native_menu: false,
             prepared_menu: None,
             prefetch_serial: 0,
+            open_ahead_serial: 0,
             pointer_away: false,
             marquee: None,
             name_targets: HashMap::new(),
@@ -6235,8 +6241,35 @@ impl FolderView {
     }
 
     /// Loads supported file metadata after a brief hover and feeds the item hover card popup; a folder is measured once its card opens (`hover_card_opened`).
+    /// Settings › "Read folders ahead" (the owner, 2026-12-19): when the pointer rests on a folder for [`OPEN_AHEAD_AFTER`], its names
+    /// are read in the background (`launch_prefetch`, the reading a launch from another program uses); a click within its few seconds
+    /// takes the reading over, so the folder is whole sooner. Only plain local folders (`launch_prefetch::eligible`); a pointer passing
+    /// over a list reads nothing, and a new rest stops the reading of the one before.
+    fn open_ahead_hover(&mut self, vi: usize, on: bool, cx: &mut Context<Self>) {
+        // (only an arrival counts: the leave of the item before can come after the next one's arrival and must not cancel its wait)
+        if !on || !cx.global::<crate::settings::Settings>().open_ahead_on_hover {
+            return;
+        }
+        self.open_ahead_serial += 1;
+        let Some(&ei) = self.visible.get(vi) else { return };
+        if !self.entries[ei as usize].is_dir() {
+            return;
+        }
+        let Some(path) = self.path_of(ei) else { return };
+        let serial = self.open_ahead_serial;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(OPEN_AHEAD_AFTER).await;
+            let latest = this.update(cx, |v, _| v.open_ahead_serial == serial).unwrap_or(false);
+            if latest {
+                crate::launch_prefetch::start(&path);
+            }
+        })
+        .detach();
+    }
+
     fn item_hover(&mut self, vi: usize, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.menu_prefetch_hover(vi, on, cx);
+        self.open_ahead_hover(vi, on, cx);
         if !on {
             // by this item's key: when the pointer moved to the next item first, this late leave must not cancel the next one's wait
             match self.visible.get(vi).map(|&ei| (self.path_of(ei), self.entries[ei as usize].name.to_string())) {
