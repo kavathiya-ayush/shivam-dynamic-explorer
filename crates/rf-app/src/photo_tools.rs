@@ -249,7 +249,9 @@ fn remove_location(items: Vec<PathBuf>, in_place: bool, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    // (named, not `super::*`: that brings gpui's own `test` macro, and `#[test]` then expands into itself without end)
+    use super::{dated_name, free_in, month_folder};
+    use std::path::Path;
 
     #[test]
     fn names_and_month_folders() {
