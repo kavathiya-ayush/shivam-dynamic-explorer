@@ -173,6 +173,13 @@ fn speedup(r: &Results, test: OpenTest, other: AppKind) -> Option<(f64, f64)> {
 
 // ---------------------------------------------------------------- running
 
+/// How many times faster DS Explorer opened folders than Windows' File Explorer in `r`, the average of the tests (geometric, so one
+/// huge folder does not decide it alone): for Settings' About comparison. None when File Explorer was not measured.
+pub(crate) fn explorer_speedup(r: &Results) -> Option<f64> {
+    let xs: Vec<f64> = OpenTest::ALL.iter().filter_map(|&t| speedup(r, t, AppKind::Explorer)).map(|(ours, theirs)| (theirs / ours.max(1.0)).ln()).collect();
+    (!xs.is_empty()).then(|| (xs.iter().sum::<f64>() / xs.len() as f64).exp())
+}
+
 fn start(cx: &mut App) {
     let st = state(cx);
     if st.running.is_some() {
