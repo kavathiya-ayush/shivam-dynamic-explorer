@@ -1936,6 +1936,8 @@ fn compress_custom_dialog(items: Vec<PathBuf>, window: &mut Window, cx: &mut App
 /// The second question of "Custom size…": the width and height, or nothing to keep the pictures' size.
 fn compress_box_dialog(items: Vec<PathBuf>, size: Option<u64>, window: &mut Window, cx: &mut App) {
     use crate::prompt::{Button, Kind};
+    // (the second button has its own copy: the first takes `items` into its closure)
+    let replace_items = items.clone();
     crate::prompt::show(
         t!("Genişlik ve yükseklik (isteğe bağlı)"),
         Some(t!("Resimler bu kutuya sığacak kadar küçültülür, oranları korunur. Örnek: 1920x1080, yalnızca genişlik için 1280, yalnızca yükseklik için x720. Boyutu değiştirmemek için boş bırakın.").to_string()),
@@ -1950,7 +1952,7 @@ fn compress_box_dialog(items: Vec<PathBuf>, size: Option<u64>, window: &mut Wind
             }),
             // (the owner, 2026-12-19: the originals replaced; they go to the Recycle Bin, so this can still be taken back)
             Button::new(t!("Sıkıştır ve orijinallerin yerine koy"), Kind::Normal, {
-                let items = items.clone();
+                let items = replace_items;
                 move |text, _, cx| {
                     let fit = rf_convert::compress::parse_box(&text.unwrap_or_default())
                         .ok_or_else(|| t!("Genişlik ve yükseklik okunamadı. Örnek: 1920x1080").to_string())?;

@@ -20,4 +20,4 @@ memchr = "2"
 unicode-normalization = "0.1"
 # locking files with a password (the owner, 2026-12-19): AES-256-GCM and Argon2id, both already in the build through other crates
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "getrandom"] }
-argon2 = { version = "0.6", default-features = false }
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
